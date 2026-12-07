@@ -150,6 +150,21 @@ int __wrap_ioctl(int fd, unsigned long cmd, ...)
 		r->ibiasimod_max = 150 << OPTIC_FLOAT2INTSHIFT_CURRENT;
 		r->vapd_min = 20 << OPTIC_FLOAT2INTSHIFT_VOLTAGE;
 		r->vapd_max = 70 << OPTIC_FLOAT2INTSHIFT_VOLTAGE;
+	} else if (cmd == FIO_GOI_TABLE_GET) {
+		union optic_transfer_table_get *t = ex->p_data;
+		struct optic_transfer_table_get_in in = t->in;
+		if (in.table_type == OPTIC_TABLETYPE_LASERREF &&
+		    in.quality == OPTIC_TABLEQUAL_STORE && in.p_data && in.table_depth >= 1) {
+			struct optic_tt_laserref *lr = in.p_data;
+			memset(lr, 0, sizeof(*lr));
+			lr->temp = 306;
+			lr->ith = (uint16_t)(5.784 * (1u << OPTIC_FLOAT2INTSHIFT_CURRENT));
+			lr->se = (uint16_t)(118.520 * (1u << OPTIC_FLOAT2INTSHIFT_SLOPEEFFICIENCY));
+			lr->quality = OPTIC_TABLEQUAL_STORE;
+			t->out.table_depth = 1;
+		} else {
+			t->out.table_depth = 0;
+		}
 	} else if (cmd == FIO_BERT_ENABLE) {
 		g_bert_starts++;
 	} else if (cmd == FIO_CAL_INIT_BIAS_CURRENT_SET || cmd == FIO_CAL_INIT_MOD_CURRENT_SET) {
@@ -176,6 +191,9 @@ int main(void)
 
 	char *a5[] = { "gpon-cal", "ddm", "--json" };
 	assert(gpon_cal_main(3, a5) == 0);
+
+	char *a6[] = { "gpon-cal", "tables-dump", "laserref" };
+	assert(gpon_cal_main(3, a6) == 0);
 
 	/* Active TX command MUST fail (rc=2) when tx_lockout=Y even with --allow-tx */
 	char *b1[] = { "gpon-cal", "bert-start", "prbs7", "--allow-tx" };

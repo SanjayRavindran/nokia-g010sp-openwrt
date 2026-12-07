@@ -287,52 +287,98 @@ static int cmd_self_test(int fd, int json)
 
 static int dump_one_table(int fd, enum optic_tabletype type, const char *name)
 {
+	static const struct {
+		enum optic_tableval_quality q;
+		const char *label;
+	} quals[] = {
+		{ OPTIC_TABLEQUAL_STORE,   "store" },
+		{ OPTIC_TABLEQUAL_MEAS,    "meas" },
+		{ OPTIC_TABLEQUAL_CALC,    "calc" },
+		{ OPTIC_TABLEQUAL_FIXSET,  "fix" },
+		{ OPTIC_TABLEQUAL_INTERP,  "interp" },
+		{ OPTIC_TABLEQUAL_EXTRAP,  "extrap" },
+		{ OPTIC_TABLEQUAL_BORDER,  "border" },
+		{ OPTIC_TABLEQUAL_INITIAL, "init" },
+	};
 	union optic_transfer_table_get t;
 	uint8_t buf[300 * sizeof(struct optic_tt_ibiasimod)];
+	unsigned int total = 0, shown = 0;
+	size_t qi;
 	uint16_t i;
+	int any_ok = 0;
 
-	memset(&t, 0, sizeof(t));
-	t.in.table_type = type;
-	t.in.quality = OPTIC_TABLEQUAL_INITIAL;
-	t.in.table_depth = 300;
-	t.in.p_data = buf;
-
-	if (optic_xio(fd, FIO_GOI_TABLE_GET, &t, sizeof(t)) != 0) {
+	for (qi = 0; qi < sizeof(quals) / sizeof(quals[0]); qi++) {
+		memset(&t, 0, sizeof(t));
+		t.in.table_type = type;
+		t.in.quality = quals[qi].q;
+		t.in.table_depth = 300;
+		t.in.p_data = buf;
+		if (optic_xio(fd, FIO_GOI_TABLE_GET, &t, sizeof(t)) != 0)
+			continue;
+		any_ok = 1;
+		if (t.out.table_depth == 0)
+			continue;
+		if (total == 0)
+			printf("table %-12s :", name);
+		printf(" %s=%u", quals[qi].label, t.out.table_depth);
+		total += t.out.table_depth;
+	}
+	if (!any_ok) {
 		printf("table %-12s : unavailable\n", name);
 		return 0;
 	}
-	printf("table %-12s : %u entries\n", name, t.out.table_depth);
-	for (i = 0; i < t.out.table_depth && i < 8; i++) {
-		if (type == OPTIC_TABLETYPE_IBIASIMOD) {
-			const struct optic_tt_ibiasimod *e =
-				(const struct optic_tt_ibiasimod *)buf + i;
-			printf("  [%u] T=%uK ibias=(%u,%u,%u) imod=(%u,%u,%u) q=%u\n",
-			       i, e->temp, e->ibias[0], e->ibias[1], e->ibias[2],
-			       e->imod[0], e->imod[1], e->imod[2], e->quality);
-		} else if (type == OPTIC_TABLETYPE_VAPD) {
-			const struct optic_tt_vapd *e =
-				(const struct optic_tt_vapd *)buf + i;
-			printf("  [%u] T=%uK vref=%.2fV sat=%u q=%u\n", i, e->temp,
-			       e->vref / (double)(1u << OPTIC_FLOAT2INTSHIFT_VOLTAGE),
-			       e->sat, e->quality);
-		} else if (type == OPTIC_TABLETYPE_LASERREF) {
-			const struct optic_tt_laserref *e =
-				(const struct optic_tt_laserref *)buf + i;
-			printf("  [%u] T=%uK ith=%.2fmA se=%.2fuW/mA q=%u\n", i, e->temp,
-			       e->ith / (double)(1u << OPTIC_FLOAT2INTSHIFT_CURRENT),
-			       e->se / (double)(1u << OPTIC_FLOAT2INTSHIFT_SLOPEEFFICIENCY),
-			       e->quality);
-		} else if (type == OPTIC_TABLETYPE_TEMPTRANS) {
-			const struct optic_tt_temptrans *e =
-				(const struct optic_tt_temptrans *)buf + i;
-			printf("  [%u] T=%uK Tcorr=%uK q=%u\n",
-			       i, e->temp, e->temp_corr, e->quality);
-		} else {
-			const struct optic_tt_factor *e =
-				(const struct optic_tt_factor *)buf + i;
-			printf("  [%u] T=%uK factor=%.4f q=%u\n", i, e->temp,
-			       e->corr_factor / (double)(1u << OPTIC_FLOAT2INTSHIFT_CORRFACTOR),
-			       e->quality);
+	if (total == 0) {
+		printf("table %-12s : 0 entries\n", name);
+		return 0;
+	}
+	printf(" (total=%u)\n", total);
+
+	for (qi = 0; qi < sizeof(quals) / sizeof(quals[0]) && shown < 8; qi++) {
+		memset(&t, 0, sizeof(t));
+		t.in.table_type = type;
+		t.in.quality = quals[qi].q;
+		t.in.table_depth = 300;
+		t.in.p_data = buf;
+		if (optic_xio(fd, FIO_GOI_TABLE_GET, &t, sizeof(t)) != 0)
+			continue;
+		for (i = 0; i < t.out.table_depth && shown < 8; i++, shown++) {
+			if (type == OPTIC_TABLETYPE_IBIASIMOD) {
+				const struct optic_tt_ibiasimod *e =
+					(const struct optic_tt_ibiasimod *)buf + i;
+				printf("  [%u] T=%uK ibias=(%.2f,%.2f,%.2f) imod=(%.2f,%.2f,%.2f) q=%u\n",
+				       shown, e->temp,
+				       e->ibias[0] / (double)(1u << OPTIC_FLOAT2INTSHIFT_CURRENT),
+				       e->ibias[1] / (double)(1u << OPTIC_FLOAT2INTSHIFT_CURRENT),
+				       e->ibias[2] / (double)(1u << OPTIC_FLOAT2INTSHIFT_CURRENT),
+				       e->imod[0] / (double)(1u << OPTIC_FLOAT2INTSHIFT_CURRENT),
+				       e->imod[1] / (double)(1u << OPTIC_FLOAT2INTSHIFT_CURRENT),
+				       e->imod[2] / (double)(1u << OPTIC_FLOAT2INTSHIFT_CURRENT),
+				       e->quality);
+			} else if (type == OPTIC_TABLETYPE_VAPD) {
+				const struct optic_tt_vapd *e =
+					(const struct optic_tt_vapd *)buf + i;
+				printf("  [%u] T=%uK vref=%.2fV sat=%u q=%u\n", shown, e->temp,
+				       e->vref / (double)(1u << OPTIC_FLOAT2INTSHIFT_VOLTAGE),
+				       e->sat, e->quality);
+			} else if (type == OPTIC_TABLETYPE_LASERREF) {
+				const struct optic_tt_laserref *e =
+					(const struct optic_tt_laserref *)buf + i;
+				printf("  [%u] T=%uK ith=%.2fmA se=%.2fuW/mA q=%u\n", shown, e->temp,
+				       e->ith / (double)(1u << OPTIC_FLOAT2INTSHIFT_CURRENT),
+				       e->se / (double)(1u << OPTIC_FLOAT2INTSHIFT_SLOPEEFFICIENCY),
+				       e->quality);
+			} else if (type == OPTIC_TABLETYPE_TEMPTRANS) {
+				const struct optic_tt_temptrans *e =
+					(const struct optic_tt_temptrans *)buf + i;
+				printf("  [%u] T=%uK Tcorr=%uK q=%u\n",
+				       shown, e->temp, e->temp_corr, e->quality);
+			} else {
+				const struct optic_tt_factor *e =
+					(const struct optic_tt_factor *)buf + i;
+				printf("  [%u] T=%uK factor=%.4f q=%u\n", shown, e->temp,
+				       e->corr_factor / (double)(1u << OPTIC_FLOAT2INTSHIFT_CORRFACTOR),
+				       e->quality);
+			}
 		}
 	}
 	return 0;

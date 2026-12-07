@@ -17,7 +17,7 @@ start_service() {
 	config_get interval main interval_s 5
 	config_get temp_die_warn main temp_die_warn_c 80
 	config_get temp_die_crit main temp_die_crit_c 95
-	config_get temp_bosa_warn main temp_bosa_warn_c 80
+	config_get temp_bosa_warn main temp_bosa_warn_c 85
 	config_get temp_bosa_crit main temp_bosa_crit_c 95
 	config_get vapd_min main vapd_min_v 15
 	config_get vapd_max main vapd_max_v 75

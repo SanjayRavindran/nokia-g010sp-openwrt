@@ -1137,18 +1137,12 @@ enum optic_errorcode optic_mm_calibrate ( struct optic_control *p_ctrl,
 	read = measure->average[OPTIC_MEASURE_GAIN_GS0 + gain_selector];
 
 	switch (gain_selector) {
-	/* 400 uA: 100 uA via IFREFVAL, +300 uA via FCSI */
+	/* Stock 7.5.1.0 uses 100 uA IFREFVAL (no FCSI MCAL) for GS0..4 */
 	case 0:
 	case 1:
 	case 2:
-		if (is_falcon_chip_a2x()) {
-			vref = 400;
-			fuse = p_ctrl->config.fuses.vcal_mm400;
-		} else {
-			/* FCSI 300uA not working for A11, A12 */
-			vref = 100;
-			fuse = p_ctrl->config.fuses.vcal_mm100;
-		}
+		vref = 100;
+		fuse = p_ctrl->config.fuses.vcal_mm100;
 		break;
 	/* 100 uA: 100 uA via IFREFVAL */
 	case 3:

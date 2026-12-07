@@ -9,7 +9,7 @@ int main(void)
 	struct monit_cfg c = {
 		.interval_s = 5,
 		.die_warn_c = 80.0, .die_crit_c = 95.0,
-		.bosa_warn_c = 80.0, .bosa_crit_c = 95.0,
+		.bosa_warn_c = 85.0, .bosa_crit_c = 95.0,
 		.vapd_min_v = 15.0, .vapd_max_v = 75.0,
 		.auto_recover_omcid = 1, .auto_reboot = 0,
 		.status_path = "/tmp/test-gpon-monit-status.json",

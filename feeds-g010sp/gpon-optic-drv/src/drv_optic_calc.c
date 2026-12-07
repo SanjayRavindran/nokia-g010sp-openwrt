@@ -2042,7 +2042,6 @@ enum optic_errorcode optic_calc_temperature_ext ( const uint16_t
 						  const uint16_t voltage,
 						  uint16_t *t_nom )
 {
-	uint16_t u_corr;
 	int32_t temp;
 	uint8_t shift = OPTIC_FLOAT2INTSHIFT_VOLTAGE_FINE -
 		        OPTIC_FLOAT2INTSHIFT_TEMPERATURE;
@@ -2051,20 +2050,12 @@ enum optic_errorcode optic_calc_temperature_ext ( const uint16_t
 		return OPTIC_STATUS_ERR;
 
 	/**
-	temperature(nominal) = (1200 [mV] - (U_corr [mv] - offset[mV])) * tscal_ref [K/mV] >> OPTIC_FLOAT2INTSHIFT_TSCALREF
-	V = (1200 [mV] - (U_corr [mv] - offset[mV])) / 1000 << OPTIC_FLOAT2INTSHIFT_VOLTAGE_FINE
-	temperature(nominal) = V >> OPTIC_FLOAT2INTSHIFT_VOLTAGE_FINE * tscal_ref [K/mV] *1000 >> OPTIC_FLOAT2INTSHIFT_TSCALREF
-
-	temperature stored as << OPTIC_FLOAT2INTSHIFT_TEMPERATURE
-	shift = (OPTIC_FLOAT2INTSHIFT_VOLTAGE_FINE + OPTIC_FLOAT2INTSHIFT_TSCALREF) - OPTIC_FLOAT2INTSHIFT_TEMPERATURE
-	temperature(nominal) = V * tscal_ref [K/mV] * 1000 >> shift */
-
-	u_corr = voltage - voltage_offset_pn;
+	temperature(nominal) = (v0k_tref [mV] - voltage [mV] - offset[mV]) * tscal_ref [K/mV] */
 
 	temp = ((v0k_tref ? v0k_tref : 1200) << OPTIC_FLOAT2INTSHIFT_VOLTAGE_FINE);
 	temp = optic_int_div_rounded ( temp, 1000 );
 
-	temp = (temp - u_corr) * tscal_ref;
+	temp = (temp - voltage - voltage_offset_pn) * tscal_ref;
 
 	temp = optic_int_div_rounded ( temp,
 				       1 << OPTIC_FLOAT2INTSHIFT_TSCALREF );

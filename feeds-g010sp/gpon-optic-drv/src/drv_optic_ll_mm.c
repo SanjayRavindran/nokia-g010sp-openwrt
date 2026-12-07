@@ -71,7 +71,6 @@ enum optic_errorcode optic_ll_mm_prepare ( const enum optic_measure_type type,
 					   const uint8_t end )
 {
 	uint32_t reg = OPTIC_MM_M_SET_RESET;
-	uint32_t fcsi;
 	uint8_t i;
 
 	switch (type) {
@@ -87,18 +86,7 @@ enum optic_errorcode optic_ll_mm_prepare ( const enum optic_measure_type type,
 		if (gain_selector >= 5)
 			reg |= PMA_M_SET_IREFVAL;                    /* 20 uA */
 
-		if (is_falcon_chip_a1x())
-			break;
-
-		/* additional 300 uA via FCSI */
-		optic_ll_fcsi_read (FCSI_CBIAS_CTRL1, &fcsi );
-		if (gain_selector < 3) {
-			fcsi |= CBIAS_CTRL1_MCAL;
-		} else {
-			fcsi &= ~CBIAS_CTRL1_MCAL;
-		}
-		optic_ll_fcsi_write (FCSI_CBIAS_CTRL1, fcsi );
-		optic_ll_mm_mcal = gain_selector < 3;
+		optic_ll_mm_mcal = false;
 		break;
 	case OPTIC_MEASURE_OFFSET_GS0:
 	case OPTIC_MEASURE_OFFSET_GS1:
@@ -141,6 +129,8 @@ enum optic_errorcode optic_ll_mm_prepare ( const enum optic_measure_type type,
 		       PMA_M_SET_VREF;
 
 #else
+		{
+		uint32_t fcsi;
 		reg |= PMA_M_SET_TSTRN1 |
 		       PMA_M_SET_TSTRN |
 		       PMA_M_SET_TSPN |
@@ -159,6 +149,7 @@ enum optic_errorcode optic_ll_mm_prepare ( const enum optic_measure_type type,
 		else
 			fcsi &= ~CBIAS_CTRL1_MCAL;
 		optic_ll_fcsi_write (FCSI_CBIAS_CTRL1, fcsi );
+		}
 #endif
 		break;
 	case OPTIC_MEASURE_POWER_RSSI_1490:
