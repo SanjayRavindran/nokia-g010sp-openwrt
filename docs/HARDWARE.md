@@ -28,3 +28,5 @@
 - **`mod_optic.ko` `tx_lockout` (`1`/`Y` default):** Gates `optic_ll_fcsi_predriver_switch()` at register level (`ENPD=0`), enabling GOI init, `OPTIC_STATE_RUN`, APD voltage, temperature, 1490 nm RSSI, and DDM while laser TX stays hardware-locked OFF.
 - **Overcurrent Kill:** `drv_optic_ll_mpd.c` uses `<< 11` shift threshold calculation and `drv_optic_ll_int.c` triggers `optic_ll_pll_rogue()` immediately on `PMA_INTTX_IRNCR_OV`.
 - **2.5G HSGMII (`ARB_MODE_GIG2_5`):** Full-rate `3.125 Gbaud` SerDes PLL config in `drv_onu_ll_eim.c` + Clause 37 ANEG (5 s fallback).
+
+See [docs/MICROCODE_AND_TELEMETRY.md](MICROCODE_AND_TELEMETRY.md) for the stock microcode blob inventory (`falcon_gpe_fw.bin`, `tse0..5.bin`, `phy11g.bin`), exposed eFuse/GTC telemetry, and `OCAL 6.5.0` `V0K_Tref` calibration findings.

@@ -103,8 +103,8 @@ static void print_sample(const struct otop_sample *s, int json, int clear_screen
 	double die_c = (s->die_t.temperature != 0xffffu) ? ((double)s->die_t.temperature - 273.15) : -273.15;
 	double bosa_c = (s->bosa_t.temperature != 0xffffu) ? ((double)s->bosa_t.temperature - 273.15) : -273.15;
 	double vapd_v = s->apd.voltage / vshift;
-	double vcore_v = s->core.voltage / vshift;
-	double vddr_v = s->ddr.voltage / vshift;
+	double vcore_v = s->core.enable ? (s->core.voltage / vshift) : 0.0;
+	double vddr_v = s->ddr.enable ? (s->ddr.voltage / vshift) : 0.0;
 
 	if (json) {
 		printf("{\"goi_ready\":%u,\"tx_lockout\":%s,\"rx_enable\":%s,\"tx_enable\":%s,"

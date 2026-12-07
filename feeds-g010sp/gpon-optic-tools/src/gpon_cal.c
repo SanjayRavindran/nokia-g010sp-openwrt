@@ -186,8 +186,8 @@ static int cmd_status(int fd, int json)
 		       have_rx ? mw_to_dbm(rx_mw) : -40.0,
 		       die_c, bosa_c,
 		       have_apd ? (apd.voltage / vshift) : 0.0,
-		       have_core ? (core.voltage / vshift) : 0.0,
-		       have_ddr ? (ddr.voltage / vshift) : 0.0,
+		       (have_core && core.enable) ? (core.voltage / vshift) : 0.0,
+		       (have_ddr && ddr.enable) ? (ddr.voltage / vshift) : 0.0,
 		       (have_alm && alm.loss_of_signal) ? "true" : "false",
 		       (have_alm && alm.loss_of_lock) ? "true" : "false",
 		       (have_alm && alm.rx_overload) ? "true" : "false",
@@ -207,8 +207,8 @@ static int cmd_status(int fd, int json)
 		printf("Temp die=%.1f C bosa=%.1f C | VAPD=%.2f V VCORE=%.2f V VDDR=%.2f V\n",
 		       die_c, bosa_c,
 		       have_apd ? (apd.voltage / vshift) : 0.0,
-		       have_core ? (core.voltage / vshift) : 0.0,
-		       have_ddr ? (ddr.voltage / vshift) : 0.0);
+		       (have_core && core.enable) ? (core.voltage / vshift) : 0.0,
+		       (have_ddr && ddr.enable) ? (ddr.voltage / vshift) : 0.0);
 		if (have_alm) {
 			printf("Alarms: los=%d lol=%d rx_ov=%d bias_ov=%d mod_ov=%d laser_ov=%d rogue=(%d,%d)\n",
 			       alm.loss_of_signal, alm.loss_of_lock, alm.rx_overload,
@@ -532,7 +532,7 @@ static int cmd_ddm(int fd, int json)
 	double bias_ma = (ext.tx_enable && lock != 1) ? (ext.bias_current / cshift) : 0.0;
 	double rx_mw = (rx.power_val != 0xffffu) ? (rx.power_val / pshift) : 0.0;
 	double vapd_v = apd.voltage / vshift;
-	double vcc_v = core.voltage / vshift;
+	double vcc_v = core.enable ? (core.voltage / vshift) : 0.0;
 
 	if (json) {
 		printf("{\"temp_c\":%.1f,\"vcore_v\":%.2f,\"vapd_v\":%.2f,"
@@ -543,6 +543,48 @@ static int cmd_ddm(int fd, int json)
 		printf("SFF-8472 DDM: temp=%.1fC vcore=%.2fV vapd=%.2fV tx_bias=%.2fmA rx=%.2fdBm tx_lockout=%s\n",
 		       temp_c, vcc_v, vapd_v, bias_ma, mw_to_dbm(rx_mw),
 		       lock == 1 ? "Y" : "N");
+	}
+	return 0;
+}
+
+static int cmd_fuses(int fd, int json)
+{
+	struct optic_fusing f;
+
+	memset(&f, 0, sizeof(f));
+	if (optic_xio(fd, FIO_CAL_FUSES_GET, &f, sizeof(f)) != 0) {
+		fprintf(stderr, "gpon-cal: FIO_CAL_FUSES_GET failed\n");
+		return 1;
+	}
+	if (json) {
+		printf("{\"format\":%u,\"vcal_mm20\":%u,\"vcal_mm100\":%u,"
+		       "\"vcal_mm400\":%u,\"rcal_mm\":%u,\"temp_mm\":%u,"
+		       "\"tbgp\":%u,\"vbgp\":%u,\"irefbgp\":%u,"
+		       "\"gain_dac_drive\":%u,\"gain_dac_bias\":%u,"
+		       "\"offset_dcdc_ddr\":%u,\"gain_dcdc_ddr\":%u,"
+		       "\"offset_dcdc_core\":%d,\"gain_dcdc_core\":%u,"
+		       "\"offset_dcdc_apd\":%d,\"gain_dcdc_apd\":%u}\n",
+		       (unsigned)f.format, (unsigned)f.vcal_mm20,
+		       (unsigned)f.vcal_mm100, (unsigned)f.vcal_mm400,
+		       (unsigned)f.rcal_mm, (unsigned)f.temp_mm,
+		       (unsigned)f.tbgp, (unsigned)f.vbgp, (unsigned)f.irefbgp,
+		       (unsigned)f.gain_dac_drive, (unsigned)f.gain_dac_bias,
+		       (unsigned)f.offset_dcdc_ddr, (unsigned)f.gain_dcdc_ddr,
+		       (int)f.offset_dcdc_core, (unsigned)f.gain_dcdc_core,
+		       (int)f.offset_dcdc_apd, (unsigned)f.gain_dcdc_apd);
+	} else {
+		printf("Silicon eFuses (format=%u):\n", (unsigned)f.format);
+		printf("  MM/ADC  : vcal_mm20=%u vcal_mm100=%u vcal_mm400=%u rcal_mm=%u temp_mm=%u\n",
+		       (unsigned)f.vcal_mm20, (unsigned)f.vcal_mm100,
+		       (unsigned)f.vcal_mm400, (unsigned)f.rcal_mm,
+		       (unsigned)f.temp_mm);
+		printf("  Bandgap : tbgp=%u vbgp=%u irefbgp=%u gain_dac_drive=%u gain_dac_bias=%u\n",
+		       (unsigned)f.tbgp, (unsigned)f.vbgp, (unsigned)f.irefbgp,
+		       (unsigned)f.gain_dac_drive, (unsigned)f.gain_dac_bias);
+		printf("  DCDC    : ddr(off=%u,gain=%u) core(off=%d,gain=%u) apd(off=%d,gain=%u)\n",
+		       (unsigned)f.offset_dcdc_ddr, (unsigned)f.gain_dcdc_ddr,
+		       (int)f.offset_dcdc_core, (unsigned)f.gain_dcdc_core,
+		       (int)f.offset_dcdc_apd, (unsigned)f.gain_dcdc_apd);
 	}
 	return 0;
 }
@@ -722,6 +764,7 @@ static void usage(void)
 	       "  measure [--samples N] [--json] Multi-sample averaged measurements\n"
 	       "  bert-status [--json]        Read BERT config and error counters\n"
 	       "  ddm [--json]                Show SFF-8472 DDM summary\n"
+	       "  fuses [--json]              Read factory silicon eFuse trim registers\n"
 	       "Active TX/calibration (requires --allow-tx AND tx_lockout=N):\n"
 	       "  cal-init | cal-exit | mpd-offset | mpd-gain | mpd-level\n"
 	       "  rssi-dark | rssi-offset | bert-start <prbs7|15|23|31> [--loopback]\n"
@@ -791,6 +834,8 @@ int gpon_cal_main(int argc, char **argv)
 		rc = cmd_bert_status(fd, json);
 	else if (strcmp(cmd, "ddm") == 0)
 		rc = cmd_ddm(fd, json);
+	else if (strcmp(cmd, "fuses") == 0)
+		rc = cmd_fuses(fd, json);
 	else {
 		usage();
 		rc = 1;

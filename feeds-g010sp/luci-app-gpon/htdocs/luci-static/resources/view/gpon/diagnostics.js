@@ -28,6 +28,8 @@ function build(d) {
 		preBlock(_('Optic Temperatures (/proc/driver/optic/temperatures)'), d.optic_temperatures),
 		preBlock(_('Optic Monitor & Gainset Calibration'),
 			(d.optic_monitor || '') + (d.optic_gainset ? '\n\n' + d.optic_gainset : '')),
+		preBlock(_('Silicon eFuses (gpon-cal fuses)'), d.fuses ? JSON.stringify(d.fuses, null, 2) : _('(unavailable)')),
+		preBlock(_('GTC PHY, BWmap & AES Status (/proc/driver/onu/gtc, key redacted)'), d.gtc_proc || _('(unavailable)')),
 		preBlock(_('GPE Packet Engine Status (/proc/driver/onu/gpe_status)'), d.gpe_status),
 		preBlock(_('GPON / OMCI / Optic / SFP Syslog (masked)'), (d.log || []).join('\n'))
 	]);

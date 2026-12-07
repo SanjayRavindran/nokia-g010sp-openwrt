@@ -38,6 +38,27 @@ function mask(line) {
 	return line;
 }
 
+function redact_gtc_proc(raw) {
+	if (!raw || raw == '') return null;
+	let out = [];
+	let mask_next = false;
+	for (let l in split(raw, '\n')) {
+		if (mask_next) {
+			let t = lc(trim(l));
+			push(out, t == '2b7e1516,28aed2a6,abf71588,09cf4f3c'
+				? '********,********,********,******** (default NIST key)'
+				: '********,********,********,******** (active OLT key)');
+			mask_next = false;
+		} else {
+			push(out, l);
+			if (match(l, /aes_dekey\[0\]/i))
+				mask_next = true;
+		}
+	}
+	let res = trim(join('\n', out));
+	return res != '' ? res : null;
+}
+
 function clean_ascii(s) {
 	let out = '';
 	for (let i = 0; i < length(s); i++) {
@@ -268,6 +289,8 @@ const methods = {
 			monit: read_json_opt('/var/run/gpon-monit/status.json'),
 			igmp: read_json_opt('/var/run/gpon-igmp/status.json'),
 			synce_proc: trim(readfile(ROOT + '/proc/driver/onu/synce') || '') || null,
+			fuses: json(command('gpon-cal fuses --json')) ?? null,
+			gtc_proc: redact_gtc_proc(readfile(ROOT + '/proc/driver/onu/gtc') || ''),
 			gpe_status: join('\n', gpe_lines),
 			optic_version: trim(readfile(ROOT + '/proc/driver/optic/version') || ''),
 			optic_status: trim(readfile(ROOT + '/proc/driver/optic/status') || ''),

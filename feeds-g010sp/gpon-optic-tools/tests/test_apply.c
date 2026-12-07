@@ -223,6 +223,45 @@ int main(void)
 		free(unit);
 	}
 
+	/* Auto-migration of OCAL 6.5.0 Tscal_ref (1200 mV basis -> 1255 mV basis) */
+	o.tables = 0;
+	o.init = 0;
+	{
+		char *unmigrated = tmpfile_with(
+			"config goi 'measurement'\n"
+			"\toption Tscal_ref '0.528096795082'\n");
+		o.config = unmigrated;
+		nlog = 0;
+		assert(optic_config_apply(&o, rec, NULL) == 0);
+		s = find("config_measure");
+		assert(s && !strncmp(s, "config_measure 0.484277491312 ", 30));
+		unlink(unmigrated);
+		free(unmigrated);
+	}
+	{
+		char *migrated = tmpfile_with(
+			"config goi 'measurement'\n"
+			"\toption V0K_Tref '1255'\n"
+			"\toption Tscal_ref '0.484277491312'\n");
+		o.config = migrated;
+		nlog = 0;
+		assert(optic_config_apply(&o, rec, NULL) == 0);
+		s = find("config_measure");
+		assert(s && !strncmp(s, "config_measure 0.484277491312 ", 30));
+		unlink(migrated);
+		free(migrated);
+	}
+	{
+		char *no_tscal = tmpfile_with("config goi 'monitor'\n\toption TiaGain_PL0 '2'\n");
+		o.config = no_tscal;
+		nlog = 0;
+		assert(optic_config_apply(&o, rec, NULL) == 0);
+		s = find("config_measure");
+		assert(s && !strncmp(s, "config_measure 0.468 ", 21));
+		unlink(no_tscal);
+		free(no_tscal);
+	}
+
 	unlink(d);
 	unlink(c);
 	unlink(bad);

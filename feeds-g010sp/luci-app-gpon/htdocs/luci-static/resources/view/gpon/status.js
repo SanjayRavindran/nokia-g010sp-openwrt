@@ -109,7 +109,37 @@ function build(d) {
 		row(_('1490 nm RSSI sense'), d.rssi1490_mv == null ? null :
 			d.rssi1490_mv.toFixed(2) + ' mV / ' + (d.rssi1490_ua != null ? d.rssi1490_ua.toFixed(2) : '0.00') + ' µA')
 	];
+	if (d.rssi1550_mv != null || d.rf1550_mv != null) {
+		optRows.push(row(_('1550 nm video overlay ADC'),
+			(d.rssi1550_mv != null ? d.rssi1550_mv.toFixed(2) : '-') + ' mV (RSSI) / ' +
+			(d.rf1550_mv != null ? d.rf1550_mv.toFixed(2) : '-') + ' mV (RF)'));
+	}
 	nodes.push(section(_('Optical & BOSA Diagnostics'), optRows));
+
+	if (d.gtc) {
+		var g = d.gtc;
+		var eqdText = g.eqd_bits == null ? null : g.eqd_bits + ' bits (' +
+			(g.eqd_ns / 1000).toFixed(2) + ' µs, ' +
+			(g.ranged_delay_enable ? _('ranged') : _('pre-assigned')) + ')';
+		var ponText = g.pon_id ? g.pon_id + ' (ODN Class ' + (g.odn_class || '-') +
+			', ' + _('Reach Extender: ') + yn(g.reach_extender, _('Yes'), _('No')) + ')' : null;
+		var gtcRows = [
+			row(_('FEC status'), _('DS: ') + yn(g.ds_fec_enable, _('Enabled'), _('Disabled')) +
+				' | ' + _('US: ') + yn(g.us_fec_enable, _('Enabled'), _('Disabled'))),
+			row(_('Ranging EqD'), eqdText),
+			row(_('BIP-8 / HEC errors'), g.bip_errors == null ? null :
+				_('BIP: ') + g.bip_errors + ' | ' + _('HEC corr/uncorr: ') +
+				g.hec_corr + '/' + g.hec_uncorr),
+			row(_('FEC codewords'), g.fec_bytes_corr == null ? null :
+				_('Corr bytes: ') + g.fec_bytes_corr + ' | ' + _('Words corr/uncorr: ') +
+				g.fec_words_corr + '/' + g.fec_words_uncorr),
+			row(_('GEM frames (RX / TX)'), g.rx_gem_frames == null ? null :
+				_('RX: ') + g.rx_gem_frames + ' (' + _('drop: ') + g.rx_gem_dropped + ')' +
+				' | ' + _('TX: ') + g.tx_gem_frames),
+			row(_('OLT PON-ID / ODN class'), ponText)
+		];
+		nodes.push(section(_('GTC PHY & Link Quality'), gtcRows));
+	}
 
 	var a0 = d.sfp_a0 || null, sddm = d.sfp_ddm || null;
 	var sfpIdent = a0 ? (a0.vendor_name + ' / ' + a0.vendor_partno + ' rev ' + (a0.vendor_rev || '-') +

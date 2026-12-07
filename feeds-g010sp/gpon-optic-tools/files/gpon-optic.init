@@ -24,7 +24,7 @@ apply_tx_lockout() {
 }
 
 reload() {
-	apply_tx_lockout
+	start
 }
 
 start() {

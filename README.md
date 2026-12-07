@@ -55,7 +55,8 @@ openwrt-nokia-g010sp/
 ├── docs/
 │   ├── HARDWARE.md                            # Silicon, GPIO/I2C/VPE1 pinmap & MMIO facts
 │   ├── BUILD_AND_FLASH.md                     # Clean build, local blob extraction & flash safety
-│   └── GPON_OPERATIONS.md                     # Laser safety, VEIP/PPTP OMCI, 2.5G HSGMII & tools
+│   ├── GPON_OPERATIONS.md                     # Laser safety, VEIP/PPTP OMCI, 2.5G HSGMII & tools
+│   └── MICROCODE_AND_TELEMETRY.md             # Microcode inventory, eFuse/GTC telemetry & calibration fixes
 ├── feeds-g010sp/                              # Custom OpenWrt feed (12 packages)
 ├── openwrt-overlay/                           # Target DTS, config-6.12, patches-6.12, base-files
 ├── openwrt-patches/
@@ -84,4 +85,4 @@ openwrt-nokia-g010sp/
    make -j$(nproc)
    ```
 
-See [docs/BUILD_AND_FLASH.md](docs/BUILD_AND_FLASH.md) and [docs/GPON_OPERATIONS.md](docs/GPON_OPERATIONS.md) for complete build, host testing, flash-safety, and operational instructions.
+See [docs/BUILD_AND_FLASH.md](docs/BUILD_AND_FLASH.md), [docs/GPON_OPERATIONS.md](docs/GPON_OPERATIONS.md), and [docs/MICROCODE_AND_TELEMETRY.md](docs/MICROCODE_AND_TELEMETRY.md) for complete build, host testing, flash-safety, microcode/telemetry, and operational instructions.

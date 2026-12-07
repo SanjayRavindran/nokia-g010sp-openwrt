@@ -712,9 +712,10 @@ static int plan_steps(const struct cfgdb *db, const struct step *st, const char 
 
 int optic_config_apply(const struct optic_apply_opts *o, optic_exec_fn exec, void *ctx)
 {
-	struct cfgdb *db;
+	struct cfgdb *db, *ucfg;
 	struct plan plan[32];
 	int n = 0, bad, i, fail = 0, rc;
+	int has_cfg_tscal, has_cfg_v0k;
 	const char *defaults = o->defaults ? o->defaults : "/etc/config/goi_defaults";
 	const char *config = o->config ? o->config : "/etc/config/goi_config";
 
@@ -733,14 +734,42 @@ int optic_config_apply(const struct optic_apply_opts *o, optic_exec_fn exec, voi
 	}
 	if (rc > 0)
 		fprintf(stderr, "optic config_apply: %s absent, using the built-in values only\n", defaults);
-	rc = optic_cfg_load(db, config);
+	ucfg = optic_cfg_new();
+	if (!ucfg) {
+		free(db);
+		return 1;
+	}
+	rc = optic_cfg_load(ucfg, config);
 	if (rc < 0) {
 		fprintf(stderr, "optic config_apply: cannot read %s\n", config);
+		free(ucfg);
 		free(db);
 		return 1;
 	}
 	if (rc > 0)
 		fprintf(stderr, "optic config_apply: %s absent\n", config);
+	has_cfg_tscal = (cfg_find(ucfg, "measurement", "Tscal_ref") != NULL);
+	has_cfg_v0k = (cfg_find(ucfg, "measurement", "V0K_Tref") != NULL);
+	for (i = 0; i < ucfg->n; i++)
+		cfg_set(db, ucfg->kv[i].sect, ucfg->kv[i].key, ucfg->kv[i].val);
+	free(ucfg);
+	/* Stock OCAL 6.5.0 goi_config omits V0K_Tref (1200 mV basis), while
+	 * goi_defaults sets V0K_Tref=1255. Rescale Tscal_ref with the 321 K pivot
+	 * matching Lantiq optic 7.5.1.0 so unmigrated factory blobs don't read +29 C high. */
+	if (has_cfg_tscal && !has_cfg_v0k) {
+		const char *v0k_s = cfg_find(db, "measurement", "V0K_Tref");
+		const char *t_s = cfg_find(db, "measurement", "Tscal_ref");
+		double v0k = (v0k_s && is_number(v0k_s)) ? strtod(v0k_s, NULL) : 1200.0;
+		double t_old = (t_s && is_number(t_s)) ? strtod(t_s, NULL) : 0.0;
+
+		if (t_old > 0.0 && (v0k < 1199.5 || v0k > 1200.5)) {
+			double t_new = (321.0 * t_old) / (321.0 + (v0k - 1200.0) * t_old);
+			char buf[32];
+
+			snprintf(buf, sizeof buf, "%.12f", t_new);
+			cfg_set(db, "measurement", "Tscal_ref", buf);
+		}
+	}
 	if (o->init) {
 		static const char *required[] = {
 			"Table_Pth_corr", "Table_LaserRef", "Table_MPDresp_corr",

@@ -806,7 +806,7 @@ enum optic_errorcode optic_powerlevel_get ( uint8_t *powerlevel )
 	enum optic_powerlevel pl;
 	struct optic_control *p_ctrl = &(optic_ctrl[0]);
 
-	if (powerlevel != NULL)
+	if (powerlevel == NULL)
 		return OPTIC_STATUS_INVAL;
 
 	ret = optic_bosa_powerlevel_get ( p_ctrl, &pl );

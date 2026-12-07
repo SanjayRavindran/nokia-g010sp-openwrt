@@ -1872,6 +1872,7 @@ static int config_measure ( char *p_next, int fd )
 	uint16_t factor_pscal_ref = 1 << OPTIC_FLOAT2INTSHIFT_PSCALREF;
 	uint16_t factor_r = 1 << OPTIC_FLOAT2INTSHIFT_RESISTOR_FINE;
 	uint16_t factor_corr = 1 << OPTIC_FLOAT2INTSHIFT_CORRFACTOR;
+	uint16_t factor_curr_fine = 1 << OPTIC_FLOAT2INTSHIFT_CURRENT_FINE;
 
 	cfg.tscal_ref =           (uint16_t)        (strtod ( p_next, &p_next )
 							* factor_tscal_ref);
@@ -1895,7 +1896,7 @@ static int config_measure ( char *p_next, int fd )
 	cfg.rssi_1490_parabolic_ref =  (uint16_t)        (strtod ( p_next, &p_next )
 								* factor_pscal_ref);
 	cfg.rssi_1490_dark_ref =  (uint16_t)        (strtod ( p_next, &p_next )
-							* factor_pscal_ref);
+							* factor_curr_fine);
 
 	cfg.RSSI_autolevel =  (bool)     strtod ( p_next, &p_next );
 	cfg.RSSI_1490threshold_low =  (uint16_t)        strtod ( p_next, &p_next );

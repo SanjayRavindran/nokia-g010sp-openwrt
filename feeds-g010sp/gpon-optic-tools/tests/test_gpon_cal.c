@@ -165,6 +165,26 @@ int __wrap_ioctl(int fd, unsigned long cmd, ...)
 		} else {
 			t->out.table_depth = 0;
 		}
+	} else if (cmd == FIO_CAL_FUSES_GET) {
+		struct optic_fusing *f = ex->p_data;
+		memset(f, 0, sizeof(*f));
+		f->format = 1;
+		f->vcal_mm20 = 31;
+		f->vcal_mm100 = 32;
+		f->vcal_mm400 = 33;
+		f->rcal_mm = 128;
+		f->temp_mm = 30;
+		f->tbgp = 4;
+		f->vbgp = 3;
+		f->irefbgp = 8;
+		f->gain_dac_drive = 7;
+		f->gain_dac_bias = 9;
+		f->offset_dcdc_ddr = 5;
+		f->gain_dcdc_ddr = 20;
+		f->offset_dcdc_core = -2;
+		f->gain_dcdc_core = 25;
+		f->offset_dcdc_apd = -3;
+		f->gain_dcdc_apd = 30;
 	} else if (cmd == FIO_BERT_ENABLE) {
 		g_bert_starts++;
 	} else if (cmd == FIO_CAL_INIT_BIAS_CURRENT_SET || cmd == FIO_CAL_INIT_MOD_CURRENT_SET) {
@@ -194,6 +214,12 @@ int main(void)
 
 	char *a6[] = { "gpon-cal", "tables-dump", "laserref" };
 	assert(gpon_cal_main(3, a6) == 0);
+
+	char *a7[] = { "gpon-cal", "fuses", "--json" };
+	assert(gpon_cal_main(3, a7) == 0);
+
+	char *a8[] = { "gpon-cal", "fuses" };
+	assert(gpon_cal_main(2, a8) == 0);
 
 	/* Active TX command MUST fail (rc=2) when tx_lockout=Y even with --allow-tx */
 	char *b1[] = { "gpon-cal", "bert-start", "prbs7", "--allow-tx" };

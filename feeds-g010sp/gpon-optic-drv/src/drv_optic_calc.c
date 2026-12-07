@@ -2510,7 +2510,7 @@ enum optic_errorcode optic_calc_power ( const enum optic_cfactor factor_index,
 
 	*/
 
-	temp3 = (meas_value-dark_curr);
+	temp3 = (meas_value > dark_curr) ? (meas_value - dark_curr) : 0;
 
 	temp = temp3 * scal_ref;
 	temp = optic_uint_div_rounded ( temp, 1 << shift );

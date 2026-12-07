@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdint.h>
+#include <inttypes.h>
 #include <string.h>
 #include <fcntl.h>
 #include <unistd.h>
@@ -24,8 +25,19 @@ struct sample {
 	int los, lol, temp_warn, temp_crit;
 	int has_ext;
 	double bias_lut_ma, mod_lut_ma, rssi1490_mv, rssi1490_ua;
+	double rssi1550_mv, rf1550_mv;
 	int has_vapd, vapd_en, vapd_sat;
 	double vapd_v, vapd_target_v;
+	int has_gtc, ds_fec_en, us_fec_en, ds_state, ds_sf_state;
+	int has_ranging, ranged_en;
+	uint32_t eqd_bits, preassigned_delay, random_delay;
+	int has_cnt;
+	struct gtc_cnt_value cnt;
+	int has_pon_id, reach_extender, odn_class;
+	uint16_t olt_tx_power_raw;
+	uint8_t pon_id[7];
+	int has_last_change;
+	uint32_t last_change_s;
 };
 
 struct xchg {
@@ -85,11 +97,50 @@ static int read_hardware(struct sample *s)
 	onu = open("/dev/onu0", O_RDONLY | O_CLOEXEC);
 	optic = open("/dev/optic0", O_RDONLY | O_CLOEXEC);
 	if (onu >= 0) {
+		struct gtc_ranging_val rng;
+		union gtc_counter_get_u cu;
+		struct gtc_pon_id pid;
+		struct gtc_last_change_time lct;
+
 		s->onu_dev = 1;
 		if (!xio(onu, FIO_PLOAM_STATE_GET, &p, sizeof p) && p.curr_state <= 7)
 			s->state = (int)p.curr_state;
-		if (!xio(onu, FIO_GTC_STATUS_GET, &g, sizeof g) && g.onu_id <= 255)
-			s->onu_id = (int)g.onu_id;
+		if (!xio(onu, FIO_GTC_STATUS_GET, &g, sizeof g)) {
+			if (g.onu_id <= 255)
+				s->onu_id = (int)g.onu_id;
+			s->has_gtc = 1;
+			s->ds_fec_en = g.ds_fec_enable ? 1 : 0;
+			s->us_fec_en = g.us_fec_enable ? 1 : 0;
+			s->ds_state = (int)g.ds_state;
+			s->ds_sf_state = (int)g.ds_sf_state;
+		}
+		memset(&rng, 0, sizeof rng);
+		if (!xio(onu, FIO_GTC_RANGING_GET, &rng, sizeof rng)) {
+			s->has_ranging = 1;
+			s->ranged_en = rng.ranged_delay_enable ? 1 : 0;
+			s->eqd_bits = rng.ranged_delay;
+			s->preassigned_delay = rng.preassigned_delay;
+			s->random_delay = rng.random_delay;
+		}
+		memset(&cu, 0, sizeof cu);
+		cu.in.curr = 1;
+		if (!xio(onu, FIO_GTC_COUNTER_GET, &cu, sizeof cu)) {
+			s->has_cnt = 1;
+			s->cnt = cu.out.val;
+		}
+		memset(&pid, 0, sizeof pid);
+		if (!xio(onu, FIO_GTC_PON_ID_GET, &pid, sizeof pid)) {
+			s->has_pon_id = 1;
+			s->reach_extender = pid.reach_extender_present ? 1 : 0;
+			s->odn_class = (int)pid.odn_class;
+			s->olt_tx_power_raw = pid.olt_tx_power;
+			memcpy(s->pon_id, pid.pon_id, sizeof s->pon_id);
+		}
+		memset(&lct, 0, sizeof lct);
+		if (!xio(onu, FIO_GTC_LAST_CHANGE_TIME_GET, &lct, sizeof lct)) {
+			s->has_last_change = 1;
+			s->last_change_s = lct.time;
+		}
 		close(onu);
 	}
 	if (optic >= 0) {
@@ -111,6 +162,8 @@ static int read_hardware(struct sample *s)
 			s->mod_lut_ma = ext.modulation_current / cshift;
 			s->rssi1490_mv = (ext.meas_voltage_1490_rssi * 1000.0) / vshift;
 			s->rssi1490_ua = (ext.meas_current_1490_rssi * 1000.0) / vshift;
+			s->rssi1550_mv = (ext.meas_voltage_1550_rssi * 1000.0) / vshift;
+			s->rf1550_mv = (ext.meas_voltage_1550_rf * 1000.0) / vshift;
 		}
 		if (!xio(optic, FIO_MM_1490_OPTICAL_POWER_GET, &r, sizeof r) && r.power_val != 0xffff)
 			s->rx = r.power_val;
@@ -183,14 +236,30 @@ static void print_bool_or_null(int flag, int val)
 	else printf("%s", val ? "true" : "false");
 }
 
+static const char *odn_class_str(int c)
+{
+	switch (c) {
+	case 0: return "A";
+	case 1: return "B";
+	case 2: return "B+";
+	case 3: return "C";
+	case 4: return "C+";
+	default: return NULL;
+	}
+}
+
 int main(int argc, char **argv)
 {
-	struct sample s = {
-		-1, -1, -1, -1, -1, -1, -1.0, 0, 0, -1,
-		0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-		0.0, 0.0, 0.0, 0.0,
-		0, 0, 0, 0.0, 0.0
-	};
+	struct sample s;
+	memset(&s, 0, sizeof s);
+	s.state = -1;
+	s.onu_id = -1;
+	s.rx = -1;
+	s.temp = -1;
+	s.bosa_temp = -1;
+	s.bias = -1;
+	s.tx_uw = -1.0;
+	s.tx_lockout = -1;
 	if (argc == 2 && !strcmp(argv[1], "--json")) read_hardware(&s);
 #ifdef GPON_STATUS_TEST
 	else if (argc == 3 && !strcmp(argv[1], "--fixture")) {
@@ -245,6 +314,10 @@ int main(int argc, char **argv)
 	if (s.has_ext) printf("%.2f", s.rssi1490_mv); else printf("null");
 	printf(",\"rssi1490_ua\":");
 	if (s.has_ext) printf("%.2f", s.rssi1490_ua); else printf("null");
+	printf(",\"rssi1550_mv\":");
+	if (s.has_ext) printf("%.2f", s.rssi1550_mv); else printf("null");
+	printf(",\"rf1550_mv\":");
+	if (s.has_ext) printf("%.2f", s.rf1550_mv); else printf("null");
 
 	printf(",\"vapd_en\":");
 	print_bool_or_null(s.has_vapd, s.vapd_en);
@@ -254,6 +327,71 @@ int main(int argc, char **argv)
 	if (s.has_vapd) printf("%.2f", s.vapd_target_v); else printf("null");
 	printf(",\"vapd_sat\":");
 	if (s.has_vapd) printf("%d", s.vapd_sat); else printf("null");
+	printf(",\"gtc\":");
+	if (!s.has_gtc) {
+		printf("null");
+	} else {
+		const char *odn = odn_class_str(s.odn_class);
+		printf("{\"ds_fec_enable\":%s,\"us_fec_enable\":%s,"
+		       "\"ds_state\":%d,\"ds_sf_state\":%d",
+		       s.ds_fec_en ? "true" : "false",
+		       s.us_fec_en ? "true" : "false",
+		       s.ds_state, s.ds_sf_state);
+		printf(",\"last_change_s\":");
+		if (s.has_last_change) printf("%u", s.last_change_s); else printf("null");
+		if (s.has_ranging) {
+			printf(",\"ranged_delay_enable\":%s,\"eqd_bits\":%u,"
+			       "\"eqd_ns\":%.1f,\"preassigned_delay\":%u,\"random_delay\":%u",
+			       s.ranged_en ? "true" : "false", s.eqd_bits,
+			       s.eqd_bits * 0.803755, s.preassigned_delay, s.random_delay);
+		} else {
+			printf(",\"ranged_delay_enable\":null,\"eqd_bits\":null,"
+			       "\"eqd_ns\":null,\"preassigned_delay\":null,\"random_delay\":null");
+		}
+		if (s.has_cnt) {
+			printf(",\"bip_errors\":%" PRIu64 ",\"hec_corr\":%" PRIu64
+			       ",\"hec_uncorr\":%" PRIu64 ",\"bwmap_corr\":%" PRIu64
+			       ",\"bwmap_uncorr\":%" PRIu64 ",\"fec_bytes_corr\":%" PRIu64
+			       ",\"fec_words_corr\":%" PRIu64 ",\"fec_words_uncorr\":%" PRIu64
+			       ",\"fec_words_total\":%" PRIu64 ",\"rx_gem_frames\":%" PRIu64
+			       ",\"rx_gem_bytes\":%" PRIu64 ",\"rx_gem_dropped\":%" PRIu64
+			       ",\"tx_gem_frames\":%" PRIu64 ",\"tx_gem_bytes\":%" PRIu64
+			       ",\"omci_drop\":%" PRIu64 ",\"allocations_total\":%" PRIu64
+			       ",\"allocations_lost\":%" PRIu64,
+			       s.cnt.bip, s.cnt.hec_error_corr, s.cnt.hec_error_uncorr,
+			       s.cnt.bwmap_error_corr, s.cnt.bwmap_error_uncorr,
+			       s.cnt.fec_error_corr, s.cnt.fec_words_corr,
+			       s.cnt.fec_words_uncorr, s.cnt.fec_words_total,
+			       s.cnt.rx_gem_frames_total, s.cnt.rx_gem_bytes_total,
+			       s.cnt.rx_gem_frames_dropped, s.cnt.tx_gem_frames_total,
+			       s.cnt.tx_gem_bytes_total, s.cnt.omci_drop,
+			       s.cnt.allocations_total, s.cnt.allocations_lost);
+		} else {
+			printf(",\"bip_errors\":null,\"hec_corr\":null,"
+			       "\"hec_uncorr\":null,\"bwmap_corr\":null,"
+			       "\"bwmap_uncorr\":null,\"fec_bytes_corr\":null,"
+			       "\"fec_words_corr\":null,\"fec_words_uncorr\":null,"
+			       "\"fec_words_total\":null,\"rx_gem_frames\":null,"
+			       "\"rx_gem_bytes\":null,\"rx_gem_dropped\":null,"
+			       "\"tx_gem_frames\":null,\"tx_gem_bytes\":null,"
+			       "\"omci_drop\":null,\"allocations_total\":null,"
+			       "\"allocations_lost\":null");
+		}
+		if (s.has_pon_id) {
+			printf(",\"odn_class\":\"");
+			if (odn) printf("%s", odn); else printf("%d", s.odn_class);
+			printf("\",\"reach_extender\":%s,\"olt_tx_power_raw\":%u,"
+			       "\"pon_id\":\"%02x%02x%02x%02x%02x%02x%02x\"",
+			       s.reach_extender ? "true" : "false",
+			       (unsigned)s.olt_tx_power_raw,
+			       s.pon_id[0], s.pon_id[1], s.pon_id[2], s.pon_id[3],
+			       s.pon_id[4], s.pon_id[5], s.pon_id[6]);
+		} else {
+			printf(",\"odn_class\":null,\"reach_extender\":null,"
+			       "\"olt_tx_power_raw\":null,\"pon_id\":null");
+		}
+		printf("}");
+	}
 	puts("}");
 	return 0;
 }
