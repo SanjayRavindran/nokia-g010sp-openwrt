@@ -1,0 +1,282 @@
+#!/usr/bin/env ucode
+// SPDX-License-Identifier: GPL-2.0-only
+// rpcd backend for Nokia G-010S-P luci-app-gpon: GPON/optical/SFP diagnostics + config merge.
+// Secrets (PLOAM password, registration ID) are never returned in clear or logged.
+'use strict';
+
+import { access, popen, readfile, lsdir, stat } from 'fs';
+import { cursor } from 'uci';
+
+const ROOT = getenv('GPON_LUCI_ROOT') || '';
+
+const ID_FIELDS = [
+	'serial', 'ploam_password', 'registration_id', 'vendor_id',
+	'hw_version', 'equipment_id', 'omcc_version',
+	'sw_version0', 'sw_version1', 'sw_active', 'sw_committed',
+	'sw_valid0', 'sw_valid1', 'mac_host', 'mac_lct'
+];
+
+function command(cmd) {
+	let p = popen(cmd + ' 2>/dev/null', 'r');
+	if (!p) return '';
+	let out = p.read('all') || '';
+	p.close();
+	return substr(out, 0, 65536);
+}
+
+function lines(s, max) {
+	let result = [];
+	for (let line in split(s, '\n')) {
+		line = trim(line);
+		if (line != '' && length(result) < max) push(result, line);
+	}
+	return result;
+}
+
+function mask(line) {
+	line = replace(line, /(password|passwd|secret|nonce|cnonce|response|username|authorization|digest)([=:"' ]+)[^ ,;"']+/ig, '$1$2********');
+	return line;
+}
+
+function clean_ascii(s) {
+	let out = '';
+	for (let i = 0; i < length(s); i++) {
+		let b = ord(s, i);
+		if (b >= 32 && b <= 126)
+			out += substr(s, i, 1);
+	}
+	return trim(out);
+}
+
+function u16be(s, off) {
+	return (ord(s, off) << 8) | ord(s, off + 1);
+}
+
+function hex_dump(s, start, len) {
+	let out = [];
+	let end = start + len;
+	if (end > length(s)) end = length(s);
+	for (let i = start; i < end; i += 16) {
+		let row = sprintf('%02x: ', i);
+		let lim = i + 16;
+		if (lim > end) lim = end;
+		for (let j = i; j < lim; j++)
+			row += sprintf('%02x ', ord(s, j));
+		push(out, trim(row));
+	}
+	return out;
+}
+
+function read_sfp_a0() {
+	let raw = readfile(ROOT + '/dev/sfp_eeprom0', 96);
+	if (!raw || length(raw) < 92) return null;
+	let oui = sprintf('%02x:%02x:%02x', ord(raw, 37), ord(raw, 38), ord(raw, 39));
+	return {
+		vendor_name: clean_ascii(substr(raw, 20, 16)),
+		vendor_oui: oui,
+		vendor_partno: clean_ascii(substr(raw, 40, 16)),
+		vendor_rev: clean_ascii(substr(raw, 56, 4)),
+		serial_no: clean_ascii(substr(raw, 68, 16)),
+		datecode: clean_ascii(substr(raw, 84, 8)),
+		hex: hex_dump(raw, 0, 96)
+	};
+}
+
+function read_sfp_a2() {
+	let raw = readfile(ROOT + '/dev/sfp_eeprom1', 120);
+	if (!raw || length(raw) < 120) return null;
+	let tr = u16be(raw, 96);
+	if (tr >= 32768) tr -= 65536;
+	let vcc = u16be(raw, 98);
+	let bias = u16be(raw, 100);
+	let tx = u16be(raw, 102);
+	let rx = u16be(raw, 104);
+	return {
+		temp_c: tr / 256.0,
+		vcc_v: vcc * 0.0001,
+		bias_ma: bias * 0.002,
+		tx_mw: tx * 0.0001,
+		rx_mw: rx * 0.0001,
+		alarm_flags: sprintf('0x%04x', u16be(raw, 112)),
+		warning_flags: sprintf('0x%04x', u16be(raw, 116)),
+		hex: hex_dump(raw, 96, 24)
+	};
+}
+
+function read_json_opt(path) {
+	let raw = readfile(ROOT + path);
+	if (!raw) return null;
+	return json(raw) ?? null;
+}
+
+function read_omcid_status() {
+	let raw = readfile(ROOT + '/var/run/omcid/status.json');
+	if (!raw) return { omcid: 'stopped' };
+	return json(raw) ?? { omcid: 'unavailable' };
+}
+
+function read_tx_lockout() {
+	let v = trim(readfile(ROOT + '/sys/module/mod_optic/parameters/tx_lockout') || '');
+	if (v == 'Y' || v == 'y' || v == '1') return true;
+	if (v == 'N' || v == 'n' || v == '0') return false;
+	return null;
+}
+
+function read_cal_timestamp() {
+	let uci = cursor();
+	let ts = uci.get('goi_config', 'global', 'CalibrationTimestamp');
+	uci.unload();
+	if (type(ts) == 'string' && ts != '') return ts;
+	let raw = readfile(ROOT + '/etc/config/goi_config') || '';
+	let m = match(raw, /option\s+CalibrationTimestamp\s+['"]([^'"]+)['"]/);
+	return m ? m[1] : null;
+}
+
+function read_pe_version() {
+	let d = command('dmesg');
+	for (let l in split(d, '\n')) {
+		let m = match(l, /(PE\[\d+\]\s+firmware loaded\s+\S+)/);
+		if (m) return m[1];
+	}
+	let v = trim(readfile(ROOT + '/proc/driver/onu/version') || '');
+	return v != '' ? v : null;
+}
+
+const methods = {
+	status: { call: function() {
+		let r = json(command('gpon-status --json')) ?? { error: 'gpon-status unavailable' };
+		let mtd = readfile(ROOT + '/proc/mtd') || '';
+		for (let l in split(mtd, '\n')) {
+			if (index(l, '"factory"') >= 0) { r.factory_mtd = trim(l); break; }
+		}
+		r.cal_timestamp = read_cal_timestamp();
+		let car = trim(readfile(ROOT + '/sys/class/net/lct0/carrier') || '');
+		r.sgmii_carrier = car == '1' ? true : (car == '0' ? false : null);
+		let mac = trim(readfile(ROOT + '/sys/class/net/lct0/address') || '');
+		r.lct0_mac = mac != '' ? mac : null;
+		r.pe_version = read_pe_version();
+		r.omcid = read_omcid_status();
+		r.sfp_a0 = read_sfp_a0();
+		r.sfp_ddm = read_sfp_a2();
+		return r;
+	} },
+
+	identity: { call: function() {
+		let effective = json(command('gpon-identity --json'));
+		let factory = json(command('GPON_IDENTITY_UCI=/dev/null gpon-identity --json'));
+		if (effective == null)
+			return { error: 'gpon-identity unavailable', effective: {}, factory: {}, overrides: {} };
+		let uci = cursor();
+		let all = uci.get_all('gpon', 'identity') ?? {};
+		uci.unload();
+		let overrides = {};
+		for (let k in ID_FIELDS) {
+			let v = all[k];
+			if (type(v) != 'string' || v == '') continue;
+			overrides[k] = (k == 'ploam_password' || k == 'registration_id') ? '********' : v;
+		}
+		return { effective, factory: factory ?? {}, overrides };
+	} },
+
+	sfp: { call: function() {
+		let uci = cursor();
+		let c = uci.get_all('sfp_eeprom', 'default') ?? {};
+		uci.unload();
+		return {
+			config: {
+				eeprom: (c.eeprom ?? '1') == '1',
+				host_quirk: c.host_quirk ?? '0',
+				addr_eeprom_0: c.addr_eeprom_0 ?? '0x50',
+				addr_eeprom_1: c.addr_eeprom_1 ?? '0x51',
+				vendor_name: c.vendor_name ?? '',
+				vendor_partno: c.vendor_partno ?? '',
+				vendor_rev: c.vendor_rev ?? '',
+				vendor_oui: c.vendor_oui ?? '',
+				serial_no: c.serial_no ?? '',
+				datecode: c.datecode ?? ''
+			},
+			a0: read_sfp_a0(),
+			a2: read_sfp_a2()
+		};
+	} },
+
+	pon: { call: function() {
+		let uci = cursor();
+		let om = uci.get_all('omcid', 'main') ?? {};
+		let op = uci.get_all('gpon_optic', 'main') ?? {};
+		let gl = uci.get_all('gpon_lan', 'main') ?? {};
+		uci.unload();
+
+		let tables = [];
+		let dir = ROOT + '/etc/optic';
+		for (let f in sort(lsdir(dir) ?? [])) {
+			if (f == '.' || f == '..') continue;
+			let st = stat(dir + '/' + f);
+			push(tables, { name: f, size: st ? st.size : 0 });
+		}
+
+		return {
+			tx_lockout: read_tx_lockout(),
+			cal_present: access(ROOT + '/etc/optic/goi_table_laser_ref.csv') == true &&
+				     read_cal_timestamp() != null,
+			cal_timestamp: read_cal_timestamp(),
+			optic_tables: tables,
+			omcid: {
+				line_enable: (om.line_enable ?? '0') == '1',
+				gpe_apply: (om.gpe_apply ?? '0') == '1',
+				mib_profile: om.mib_profile ?? 'veip',
+				lct_uni: om.lct_uni ?? '3',
+				lct_capture: om.lct_capture ?? 'mgmt',
+				swdl_policy: om.swdl_policy ?? 'reject',
+				gpe_max_writes: om.gpe_max_writes ?? '256',
+				gpe_window: om.gpe_window ?? '60'
+			},
+			gpon_optic: {
+				apply: (op.apply ?? '1') == '1',
+				tx_lockout: (op.tx_lockout ?? '1') == '1',
+				tables: (op.tables ?? '0') == '1',
+				goi_init: (op.goi_init ?? '0') == '1'
+			},
+			gpon_lan: {
+				enabled: (gl.enabled ?? '1') == '1',
+				uni: gl.uni ?? '3',
+				netdev: gl.netdev ?? 'lct0',
+				max_frame: gl.max_frame ?? '1518',
+				speed: gl.speed ?? '1000',
+				wait: gl.wait ?? '120'
+			}
+		};
+	} },
+
+	diagnostics: { call: function() {
+		let gpe_raw = readfile(ROOT + '/proc/driver/onu/gpe_status') || '';
+		let gpe_lines = [];
+		for (let l in split(gpe_raw, '\n')) {
+			if (length(gpe_lines) >= 48) break;
+			push(gpe_lines, l);
+		}
+		let raw_log = command('logread');
+		let filtered = [];
+		for (let l in split(raw_log, '\n')) {
+			if (match(l, /omcid|gpon|optic|sfp-eeprom|nokia-factory-cal|SGMII|PE\[255\]/i))
+				push(filtered, l);
+		}
+		let start = length(filtered) > 140 ? length(filtered) - 140 : 0;
+		let tail_log = slice(filtered, start);
+		return {
+			omcid: read_omcid_status(),
+			monit: read_json_opt('/var/run/gpon-monit/status.json'),
+			igmp: read_json_opt('/var/run/gpon-igmp/status.json'),
+			synce_proc: trim(readfile(ROOT + '/proc/driver/onu/synce') || '') || null,
+			gpe_status: join('\n', gpe_lines),
+			optic_version: trim(readfile(ROOT + '/proc/driver/optic/version') || ''),
+			optic_status: trim(readfile(ROOT + '/proc/driver/optic/status') || ''),
+			optic_temperatures: trim(readfile(ROOT + '/proc/driver/optic/temperatures') || ''),
+			optic_monitor: trim(readfile(ROOT + '/proc/driver/optic/monitor') || ''),
+			optic_gainset: trim(readfile(ROOT + '/proc/driver/optic/gainset') || ''),
+			log: map(tail_log, mask)
+		};
+	} }
+};
+
+return { 'luci.gpon': methods };

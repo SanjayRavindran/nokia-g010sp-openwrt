@@ -1,0 +1,360 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: es\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "0 or 1"
+msgstr "0 o 1"
+
+msgid "1 hex byte, e.g. a0"
+msgstr "1 byte hex, p. ej. a0"
+
+msgid "1 to 14 ASCII characters"
+msgstr "1 a 14 caracteres ASCII"
+
+msgid "1 to 20 ASCII characters"
+msgstr "1 a 20 caracteres ASCII"
+
+msgid "1 to 4 ASCII characters"
+msgstr "1 a 4 caracteres ASCII"
+
+msgid "1 to 4 characters; empty = first 4 of the serial"
+msgstr "1 a 4 caracteres; vacío = primeros 4 del serial"
+
+msgid "4 letters + 8 hex, e.g. ABCD12345678"
+msgstr "4 letras + 8 hex, p. ej. ABCD12345678"
+
+msgid "Active image"
+msgstr "Imagen activa"
+
+msgid "Active mode"
+msgstr "Modo activo"
+
+msgid "All overrides will be cleared and the stick will use the factory values. Continue?"
+msgstr "Se vacían todos los overrides y el stick usará los valores de fábrica. ¿Continuar?"
+
+msgid "Bias current"
+msgstr "Corriente de bias"
+
+msgid "Carrier IMS domain"
+msgstr "Dominio IMS del operador"
+
+msgid "Changing the serial, PLOAM password or registration id forces a re-ranging (GTC off/on): the GPON link drops when applied."
+msgstr "Cambiar serial, password PLOAM o registration id obliga a un re-ranging (GTC off/on): la conexión GPON se interrumpe al aplicar."
+
+msgid "Changing the serial, vendor or password forces a re-ranging: the GPON link drops when applied."
+msgstr "Cambiar serial, vendor o password obliga a un re-ranging: la conexión GPON se interrumpe al aplicar."
+
+msgid "Committed image"
+msgstr "Imagen committed"
+
+msgid "Could not open %s%s. The GPON drivers are not loaded or permissions are missing."
+msgstr "No se pudo abrir %s%s. Los drivers GPON no están cargados o no hay permisos."
+
+msgid "Could not save the identity: %s"
+msgstr "No se pudo guardar la identidad: %s"
+
+msgid "Could not save: %s"
+msgstr "No se pudo guardar: %s"
+
+msgid "Data the stick presents to the OLT. An empty field uses the factory value. OMCI attributes (vendor, versions, equipment id, images) are applied on the next MIB upload."
+msgstr "Datos que el stick presenta a la OLT. Un campo vacío usa el valor de fábrica. Los atributos OMCI (vendor, versiones, equipment id, imágenes) se aplican en el próximo MIB upload."
+
+msgid "Delete override"
+msgstr "Borrar override"
+
+msgid "Enable the GPE voice port"
+msgstr "Habilitar el puerto de voz del GPE"
+
+msgid "Estimated with the laser model (SE·(Ibias + Imod/2 − Ith)), like the stock DDM; only with TX active and PLOAM in O3–O5."
+msgstr "Estimada con el modelo del láser (SE·(Ibias + Imod/2 − Ith)), igual que el DDM de fábrica; sólo con el TX activo y PLOAM en O3–O5."
+
+msgid "Expired"
+msgstr "Vencido"
+
+msgid "Expires in"
+msgstr "Vence en"
+
+msgid "Extra names for the P-CSCF"
+msgstr "Dominios extra al P-CSCF"
+
+msgid "Factory: "
+msgstr "Fábrica: "
+
+msgid "GPON - ONU identity"
+msgstr "GPON - Identidad del ONU"
+
+msgid "GPON - SIP voice"
+msgstr "GPON - Voz SIP"
+
+msgid "GPON - Setup"
+msgstr "GPON - Configuración"
+
+msgid "GPON - Status"
+msgstr "GPON - Estado"
+
+msgid "GPON identity"
+msgstr "Identidad GPON"
+
+msgid "Hardware version"
+msgstr "Versión de hardware"
+
+msgid "Host MAC (voice)"
+msgstr "MAC de host (voz)"
+
+msgid "Identity towards the carrier"
+msgstr "Identidad hacia Antel"
+
+msgid "Inactive"
+msgstr "Inactivo"
+
+msgid "Internal client"
+msgstr "Cliente interno"
+
+msgid "Invalid format"
+msgstr "Formato inválido"
+
+msgid "Invalid format for %s"
+msgstr "Formato inválido para %s"
+
+msgid "Leaving the PBX IP empty disables telephony."
+msgstr "Dejar la IP de la central vacía desactiva la telefonía."
+
+msgid "Line (AOR)"
+msgstr "Línea (AOR)"
+
+msgid "Media network"
+msgstr "Red de medios"
+
+msgid "Networks that talk to the stick"
+msgstr "Redes que hablan con el stick"
+
+msgid "No IP"
+msgstr "Sin IP"
+
+msgid "No data"
+msgstr "Sin datos"
+
+msgid "No registrations"
+msgstr "Sin registros"
+
+msgid "No routes on %s"
+msgstr "Sin rutas en %s"
+
+msgid "None"
+msgstr "Ninguna"
+
+msgid "Not applicable in nat mode"
+msgstr "No aplica en modo nat"
+
+msgid "Not available"
+msgstr "No disponible"
+
+msgid "Not verifiable from user space with the current driver API"
+msgstr "No verificable desde espacio de usuario con la API actual del driver"
+
+msgid "OMCC version"
+msgstr "Versión OMCC"
+
+msgid "Operation (registered)"
+msgstr "Operation (registrado)"
+
+msgid "Overrides rejected by the service (the factory value is used): %s"
+msgstr "Overrides rechazados por el servicio (se usa el valor de fábrica): %s"
+
+msgid "PLOAM state"
+msgstr "Estado PLOAM"
+
+msgid "RTP ports"
+msgstr "Puertos RTP"
+
+msgid "RX power"
+msgstr "Potencia RX"
+
+msgid "Registrations"
+msgstr "Registros"
+
+msgid "Required for telephony"
+msgstr "Necesario para la telefonía"
+
+msgid "Restore factory values"
+msgstr "Restaurar de fábrica"
+
+msgid "Return routes (UCI)"
+msgstr "Rutas de retorno (UCI)"
+
+msgid "Running"
+msgstr "En ejecución"
+
+msgid "SIP PBX IP"
+msgstr "IP de la central SIP"
+
+msgid "SIP credentials"
+msgstr "Credenciales SIP"
+
+msgid "SIP registrar; the P-CSCF is resolved with the DHCP voice DNS"
+msgstr "Registrar SIP; el P-CSCF se resuelve con el DNS del DHCP de voz"
+
+msgid "Save & apply"
+msgstr "Guardar y aplicar"
+
+msgid "Saving a new serial, PLOAM password or registration id needs a re-ranging (GTC off/on). The password is stored in /etc/config/gpon and is never shown: this page only receives the masked value."
+msgstr "Al guardar un serial, password PLOAM o registration id nuevo hace falta re-ranging (GTC off/on). La contraseña se guarda en /etc/config/gpon y nunca se muestra: esta página solo recibe el valor enmascarado."
+
+msgid "Services"
+msgstr "Servicios"
+
+msgid "Software version, image 0"
+msgstr "Versión software imagen 0"
+
+msgid "Software version, image 1"
+msgstr "Versión software imagen 1"
+
+msgid "Space-separated CIDRs, e.g. 192.168.2.0/24"
+msgstr "CIDR separados por espacio, p. ej. 192.168.2.0/24"
+
+msgid "Space-separated; optional"
+msgstr "Separados por espacio; opcional"
+
+msgid "Status"
+msgstr "Estado"
+
+msgid "Stick gateway"
+msgstr "Gateway del stick"
+
+msgid "Stick management IP"
+msgstr "IP de gestión del stick"
+
+msgid "Stopped"
+msgstr "Detenido"
+
+msgid "Subnet of the link to the router"
+msgstr "Red del enlace con el router"
+
+msgid "TX power"
+msgstr "Potencia TX"
+
+msgid "Telephony"
+msgstr "Telefonía"
+
+msgid "Temperature"
+msgstr "Temperatura"
+
+msgid "The PBX or SIP client behind the stick"
+msgstr "La PBX o cliente SIP detrás del stick"
+
+msgid "The same data the gpon-setup wizard asks for. The SSH key and the root password are changed in System → Administration."
+msgstr "Los mismos datos que pide el asistente gpon-setup. La clave SSH y la contraseña de root se cambian en Sistema → Administración."
+
+msgid "Turn the PON line (laser) on and talk to the OLT"
+msgstr "Encender línea PON (láser) y hablar con la OLT"
+
+msgid "Turning the line on makes the stick transmit on the fibre."
+msgstr "Encender la línea hace que el stick transmita por la fibra."
+
+msgid "Up to 10 ASCII characters, 20 hex, or 10 bytes as 0xHH 0xHH ..."
+msgstr "Hasta 10 caracteres ASCII, 20 hex, o 10 bytes como 0xHH 0xHH ..."
+
+msgid "Up to 10 characters or 20 hex. Empty = unchanged"
+msgstr "Hasta 10 caracteres o 20 hex. Vacío = sin cambios"
+
+msgid "Up to 36 ASCII characters, 72 hex, or 36 bytes 0xHH ..."
+msgstr "Hasta 36 caracteres ASCII, 72 hex, o 36 bytes 0xHH ..."
+
+msgid "Usually the router it is connected to"
+msgstr "Normalmente el router al que está conectado"
+
+msgid "Voice DNS"
+msgstr "DNS de voz"
+
+msgid "Voice IP"
+msgstr "IP de voz"
+
+msgid "Voice host port (GPE BP4)"
+msgstr "Puerto host de voz (GPE BP4)"
+
+msgid "Voice interface"
+msgstr "Interfaz de voz"
+
+msgid "Voice routes"
+msgstr "Rutas de voz"
+
+msgid "What the OLT knows about your ONT. The other fields (versions, MAC, etc.) are on the Identity page."
+msgstr "Lo que la OLT conoce de tu ONT. Los demás campos (versiones, MAC, etc.) están en la página Identidad."
+
+msgid "absent"
+msgstr "ausente"
+
+msgid "down"
+msgstr "abajo"
+
+msgid "in use"
+msgstr "en uso"
+
+msgid "in use: UCI override"
+msgstr "en uso: override UCI"
+
+msgid "lct0 MAC"
+msgstr "MAC de lct0"
+
+msgid "no factory value"
+msgstr "sin valor de fábrica"
+
+msgid "no route"
+msgstr "sin ruta"
+
+msgid "no signal"
+msgstr "sin señal"
+
+msgid "not set"
+msgstr "sin definir"
+
+msgid "SIP user"
+msgstr "Usuario SIP"
+
+msgid "SIP password"
+msgstr "Contraseña SIP"
+
+msgid "Hide"
+msgstr "Ocultar"
+
+msgid "Show"
+msgstr "Mostrar"
+
+msgid "No permission to read the SIP credentials"
+msgstr "Sin permiso para leer las credenciales SIP"
+
+msgid "Not provisioned by the OLT yet"
+msgstr "El OLT todavía no la aprovisionó"
+
+msgid "present"
+msgstr "presente"
+
+msgid "route present"
+msgstr "ruta presente"
+
+msgid "set; empty = unchanged"
+msgstr "definido; vacío = sin cambios"
+
+msgid "siproxd log (credentials masked)"
+msgstr "Log de siproxd (credenciales enmascaradas)"
+
+msgid "up"
+msgstr "arriba"
+
+msgid "Voice"
+msgstr "Voz"
+
+msgid "Setup"
+msgstr "Configuración"
+
+msgid "Identity"
+msgstr "Identidad"
+
+msgid "PLOAM password"
+msgstr "Password PLOAM"
+
+msgid "GPON serial"
+msgstr "Serial GPON"
+

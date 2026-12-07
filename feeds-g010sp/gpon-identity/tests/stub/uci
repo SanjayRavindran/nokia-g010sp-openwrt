@@ -1,0 +1,25 @@
+#!/usr/bin/env python3
+# Minimal uci stand-in: flat key=value store in $UCI_DB ("network.sec.opt=val").
+import os, sys
+db = os.environ['UCI_DB']
+d = {}
+if os.path.exists(db):
+    for l in open(db).read().splitlines():
+        k, _, v = l.partition('='); d[k] = v
+a = [x for x in sys.argv[1:] if x != '-q']
+def save(): open(db, 'w').write(''.join('%s=%s\n' % kv for kv in d.items()))
+c = a[0]
+if c == 'show':
+    for k, v in d.items():
+        if k.startswith(a[1] + '.'): print("%s=%s" % (k, v))
+elif c == 'get':
+    if a[1] in d: print(d[a[1]])
+    else: sys.exit(1)
+elif c == 'set':
+    k, _, v = a[1].partition('='); d[k] = v; save()
+elif c == 'delete':
+    if a[1] not in d: sys.exit(1)
+    for k in [k for k in d if k == a[1] or k.startswith(a[1] + '.')]: del d[k]
+    save()
+elif c == 'commit':
+    open(db + '.commits', 'a').write('c\n')

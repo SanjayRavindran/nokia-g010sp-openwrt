@@ -1,0 +1,6 @@
+#!/bin/sh
+if [ -f /etc/config/goi_defaults ] && [ ! -L /etc/config/goi_defaults ]; then
+	rm -f /etc/config/goi_defaults
+	ln -sf /usr/share/gpon-optic-tools/goi_defaults /etc/config/goi_defaults
+fi
+exit 0

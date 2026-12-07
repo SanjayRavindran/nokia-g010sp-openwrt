@@ -1,0 +1,22 @@
+#!/bin/sh /etc/rc.common
+# SPDX-License-Identifier: GPL-2.0-only
+
+USE_PROCD=1
+START=62
+STOP=10
+
+start_service() {
+	procd_open_instance
+	procd_set_param command /usr/sbin/sfp-eeprom -a
+	procd_set_param respawn 3600 5 5
+	procd_set_param file /etc/config/sfp_eeprom /etc/config/sys
+	procd_close_instance
+}
+
+reload_service() {
+	procd_send_signal sfp-eeprom '*' HUP
+}
+
+service_triggers() {
+	procd_add_reload_trigger sfp_eeprom sys
+}

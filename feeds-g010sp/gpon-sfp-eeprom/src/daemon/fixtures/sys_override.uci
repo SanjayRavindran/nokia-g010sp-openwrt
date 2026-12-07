@@ -1,0 +1,3 @@
+config features 'features'
+	option eeprom_sync_option '2'
+	option host_quirk '0'

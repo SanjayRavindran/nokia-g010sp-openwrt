@@ -1,0 +1,66 @@
+#!/bin/sh /etc/rc.common
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# GOI configuration of mod_optic. START=60 as in the factory image: after the
+# modules (kmodloader, S10boot) and before omcid-libre (62).
+#
+# Tables start the driver worker, which may enable the laser without an OLT.
+# Require both switches so goi_init checks every required table first.
+# Both default to 0. See gpon-optic-drv/PORT_NOTES.md.
+START=60
+STOP=10
+
+LOG="logger -t gpon-optic"
+
+apply_tx_lockout() {
+	local tx_lockout val=Y sysfs=/sys/module/mod_optic/parameters/tx_lockout
+
+	config_load gpon_optic
+	config_get_bool tx_lockout main tx_lockout 1
+	[ "$tx_lockout" = 0 ] && val=N
+	if [ -w "$sysfs" ]; then
+		echo "$val" > "$sysfs" && $LOG "tx_lockout=$val"
+	fi
+}
+
+reload() {
+	apply_tx_lockout
+}
+
+start() {
+	local apply tables goi_init i=0 args=""
+
+	apply_tx_lockout
+	config_load gpon_optic
+	config_get_bool apply main apply 1
+	config_get_bool tables main tables 0
+	config_get_bool goi_init main goi_init 0
+	[ "$apply" = 1 ] || return 0
+	if [ "$tables" != "$goi_init" ]; then
+		$LOG "tables and goi_init must both be 0 or both be 1; tables may enable the laser"
+		return 1
+	fi
+
+	# the node appears when mod_optic probes; do not spin forever
+	while [ ! -c /dev/optic0 ] && [ "$i" -lt 30 ]; do
+		sleep 1
+		i=$((i + 1))
+	done
+	[ -c /dev/optic0 ] || { $LOG "no /dev/optic0 (kmod-gpon-optic loaded?); optic not configured"; return 1; }
+
+	[ -r /usr/share/gpon-optic-tools/goi_defaults ] && args="$args --defaults /usr/share/gpon-optic-tools/goi_defaults"
+	[ "$tables" = 1 ] && args="$args --tables"
+	[ "$goi_init" = 1 ] && args="$args --init"
+	# shellcheck disable=SC2086
+	out=$(/usr/sbin/optic config_apply $args 2>&1) && {
+		$LOG "GOI configuration sent (tables=$tables goi_init=$goi_init); tables may enable the laser without an OLT; worker state unverified"
+		return 0
+	}
+	echo "$out" | $LOG
+	$LOG "GOI configuration failed; optical state indeterminate after a partial ioctl sequence"
+	return 1
+}
+
+stop() {
+	:
+}

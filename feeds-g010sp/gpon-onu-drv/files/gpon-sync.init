@@ -1,0 +1,31 @@
+#!/bin/sh /etc/rc.common
+# SPDX-License-Identifier: GPL-2.0-only
+START=65
+STOP=10
+
+start() {
+	local tod_enabled pps_width synce_mode squelch
+
+	[ -c /dev/onu0 ] || return 0
+	config_load gpon_sync
+	config_get_bool tod_enabled main tod_enabled 0
+	config_get pps_width main pps_width 100
+	config_get synce_mode main synce_mode off
+	config_get_bool squelch main synce_squelch_on_los 0
+
+	if [ "$tod_enabled" = 1 ]; then
+		/usr/sbin/gpon-sync tod-init --pps-width "$pps_width" >/dev/null 2>&1 || true
+	fi
+	case "$synce_mode" in
+	off|auto)
+		/usr/sbin/gpon-sync synce-set "$synce_mode" --squelch-on-los "$squelch" >/dev/null 2>&1 || true
+		;;
+	*)
+		/usr/sbin/gpon-sync synce-set off >/dev/null 2>&1 || true
+		;;
+	esac
+}
+
+reload() {
+	start
+}

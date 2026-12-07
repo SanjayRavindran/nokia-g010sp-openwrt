@@ -1,0 +1,3 @@
+state=1
+onu_dev=0
+optic_dev=0

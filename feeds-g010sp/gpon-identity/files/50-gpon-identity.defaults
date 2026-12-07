@@ -1,0 +1,8 @@
+#!/bin/sh
+# First-boot hook. Does not copy factory identity into UCI.
+# MAC overrides (only if mac_host / mac_lct are set) go to netifd here,
+# which runs after this script, inside S10boot, before netifd starts.
+
+[ -x /usr/share/gpon-identity/apply-macs.sh ] && \
+	/usr/share/gpon-identity/apply-macs.sh
+exit 0

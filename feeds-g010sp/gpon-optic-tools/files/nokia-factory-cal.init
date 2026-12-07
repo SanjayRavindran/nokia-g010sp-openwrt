@@ -1,0 +1,70 @@
+#!/bin/sh /etc/rc.common
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# Read-only extraction of Nokia G-010S-P optical calibration into runtime config
+# BEFORE gpon-optic (START=60). Checks immutable RO mtd3 ("factory" +64K) first,
+# then falls back read-only to U-Boot env goi_config (for pre-migration RAM boot).
+START=45
+STOP=10
+
+LOG="logger -t nokia-factory-cal"
+CAL_CFG="/etc/config/goi_config"
+
+has_calibration() {
+	[ -s "$CAL_CFG" ] && grep -q 'CalibrationTimestamp' "$CAL_CFG" 2>/dev/null \
+		&& [ -s /etc/optic/goi_table_laser_ref.csv ] \
+		&& [ -s /etc/optic/goi_age ]
+}
+
+extract_from_factory_mtd() {
+	local part dev magic
+
+	[ -r /proc/mtd ] || return 1
+	part=$(awk -F: '$0 ~ /"factory"/ { print $1; exit }' /proc/mtd)
+	[ -n "$part" ] || return 1
+	dev="/dev/${part}ro"
+	[ -r "$dev" ] || dev="/dev/$part"
+	[ -r "$dev" ] || return 1
+
+	# Offset 0x10000 inside factory holds gzip-compressed goi_config tarball when populated
+	magic=$(dd if="$dev" bs=4096 skip=16 count=1 2>/dev/null | dd bs=1 count=2 2>/dev/null | hexdump -v -e '1/1 "%02x"')
+	[ "$magic" = "1f8b" ] || return 1
+
+	if dd if="$dev" bs=4096 skip=16 count=16 2>/dev/null | tar -xzf - -C / 2>/dev/null; then
+		$LOG "Extracted optical calibration from RO factory ($dev +0x10000)"
+		return 0
+	fi
+	return 1
+}
+
+extract_from_uboot_env() {
+	local raw b64
+
+	which fw_printenv >/dev/null 2>&1 || return 1
+	raw=$(fw_printenv -n goi_config 2>/dev/null)
+	[ -n "$raw" ] || return 1
+
+	if which uudecode >/dev/null 2>&1; then
+		if printf '%s\n' "$raw" | tr '@' '\n' | uudecode -o - 2>/dev/null | tar -xzf - -C / 2>/dev/null; then
+			$LOG "Extracted optical calibration from U-Boot env (uudecode)"
+			return 0
+		fi
+	fi
+	if which base64 >/dev/null 2>&1; then
+		b64=$(printf '%s\n' "$raw" | tr '@' '\n' | grep -vE '^(begin-base64|====$|$)')
+		if printf '%s\n' "$b64" | base64 -d 2>/dev/null | tar -xzf - -C / 2>/dev/null; then
+			$LOG "Extracted optical calibration from U-Boot env (base64)"
+			return 0
+		fi
+	fi
+	return 1
+}
+
+start() {
+	has_calibration && return 0
+	mkdir -p /etc/optic
+	extract_from_factory_mtd && return 0
+	extract_from_uboot_env && return 0
+	$LOG "No unit goi_config found yet in factory or u-boot-env; using goi_defaults"
+	return 0
+}

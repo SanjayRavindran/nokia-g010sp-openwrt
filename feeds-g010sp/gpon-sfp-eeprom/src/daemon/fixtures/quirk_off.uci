@@ -1,0 +1,5 @@
+config sfp_eeprom 'default'
+	option host_quirk '0'
+	option eeprom '0'
+	option addr_eeprom_0 '0x80'
+	option addr_eeprom_1 '0x51'

@@ -1,0 +1,233 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+#include <dt-bindings/gpio/gpio.h>
+#include "falcon.dtsi"
+
+/ {
+	model = "Nokia G-010S-P GPON SFP ONT";
+	compatible = "nokia,g-010s-p", "lantiq,falcon-sfp", "lantiq,falcon";
+
+	aliases {
+		spi0 = &ebu_cs0;
+	};
+
+	chosen {
+		bootargs = "console=ttyLTQ0,115200 maxvpes=1 maxtcs=1 vpe1_load_addr=0x83f00000 vpe1_mem=1M";
+		stdout-path = "serial0:115200n8";
+	};
+
+	memory@0 {
+		device_type = "memory";
+		reg = <0x0 0x4000000>; /* 64 MiB DDR2 */
+	};
+
+	reserved-memory {
+		#address-cells = <1>;
+		#size-cells = <1>;
+		ranges;
+
+		/* Last 1 MiB reserved for VPE1 (sfp_eeprom_vpe.bin @ 0x83f00000) */
+		vpe1_reserved: vpe1@3f00000 {
+			no-map;
+			reg = <0x03f00000 0x00100000>;
+		};
+	};
+
+	/* Stock Nokia G-010S-P uses GPIO 37 (SDA) & GPIO 38 (SCL) for board I2C;
+	 * keep SoC &i2c disabled so GPIO 39/40 remain free for VPE1 SFP slave I2C.
+	 */
+	i2c-gpio-0 {
+		compatible = "i2c-gpio";
+		sda-gpios = <&gpio1 5 (GPIO_ACTIVE_HIGH | GPIO_OPEN_DRAIN)>; /* gpio-37 */
+		scl-gpios = <&gpio1 6 (GPIO_ACTIVE_HIGH | GPIO_OPEN_DRAIN)>; /* gpio-38 */
+		i2c-gpio,delay-us = <5>;
+		#address-cells = <1>;
+		#size-cells = <0>;
+	};
+
+	gpon_onu: gpon-onu@1d400100 {
+		compatible = "lantiq,falcon-gpon-onu";
+		reg = <0x1d400100 0x100>,
+		      <0x1d404000 0x1000>,
+		      <0x1d410000 0x10000>,
+		      <0x1d420000 0x10000>,
+		      <0x1d440000 0x400>,
+		      <0x1d441000 0x100>,
+		      <0x1d450000 0x10000>,
+		      <0x1d460000 0x800>,
+		      <0x1d461000 0x200>,
+		      <0x1d500000 0x100000>,
+		      <0x1d600000 0x200>,
+		      <0x1d600200 0x300>,
+		      <0x1d600500 0x100>,
+		      <0x1d600600 0x100>,
+		      <0x1d600700 0x100>,
+		      <0x1d610000 0x60000>,
+		      <0x1d700000 0x100>,
+		      <0x1d800000 0x1000>,
+		      <0x1d808800 0x100>,
+		      <0x1db00000 0x100>,
+		      <0x1dc00000 0x2d5>,
+		      <0x1deffe00 0x100>,
+		      <0x1e802000 0x80>,
+		      <0x1ef00000 0x100>,
+		      <0x1f080000 0x200>;
+		reg-names = "gpearb", "tmu", "iqm", "octrlg", "octrll",
+			    "octrlc", "ictrlg", "ictrll", "ictrlc", "fsqm",
+			    "pctrl", "link", "disp", "merge", "tbm", "pe",
+			    "sys_gpe", "eim", "sxgmii", "sys_eth", "gtc",
+			    "tod", "status", "sys1", "sbs0ctrl";
+		interrupt-parent = <&icu0>;
+		interrupts = <84>, <86>, <92>, <91>, <101>, <102>, <83>, <147>,
+			     <82>, <54>;
+		interrupt-names = "tmu", "link", "config", "config_break",
+				  "gtc_ds", "gtc_us", "fsqm", "fsqm_err",
+				  "iqm", "tod";
+	};
+
+	gpon_optic: gpon-optic@1d420000 {
+		compatible = "lantiq,falcon-gpon-optic";
+		reg = <0x1d420000 0x10000>,
+		      <0x1dc00000 0x2d5>,
+		      <0x1dd00000 0x400>,
+		      <0x1dd00600 0x20>,
+		      <0x1dd00700 0x10>,
+		      <0x1dd00720 0x10>,
+		      <0x1dd00740 0x10>,
+		      <0x1defff00 0x100>,
+		      <0x1df00000 0x100>,
+		      <0x1e802000 0x80>,
+		      <0x1e803000 0x400>,
+		      <0x1e804000 0x400>,
+		      <0x1e805000 0x400>,
+		      <0x1ef00000 0x100>;
+		reg-names = "octrlg", "gtc", "pma", "fcsic", "pma_int200",
+			    "pma_inttx", "pma_intrx", "gtc_pma", "sys_gpon",
+			    "status", "dcdc_core", "dcdc_ddr", "dcdc_apd",
+			    "sys1";
+		interrupt-parent = <&icu0>;
+		interrupts = <56>, <57>, <55>;
+		interrupt-names = "pma_tx", "pma_rx", "pma_200";
+		/* Nokia G-010S-P has tx_disable_pin=255 (absent) and shares gpio-2
+		 * (TX_FAULT) with the ASC0_TX UART net on SFP Pin 2; omit
+		 * tx-fault-gpios while asc0=0 (matching U-Boot preboot 'gpio input 2'
+		 * and stock pin_cfg.sh). Keep RX_LOS on gpio-3.
+		 */
+		los-gpios = <&gpio0 3 GPIO_ACTIVE_HIGH>;
+	};
+
+	sfp_i2c: sfp-i2c {
+		compatible = "lantiq,falcon-sfp-i2c";
+		/* gpio-39/40: VPE1 SFP slave I2C; gpio-34: Nokia EEPROM WP/mode output (out hi).
+		 * Omit mod-def-gpios on gpio-32 while ASC0 serial TX shares io32.
+		 */
+		sda-gpios = <&gpio1 7 GPIO_ACTIVE_HIGH>;
+		scl-gpios = <&gpio1 8 GPIO_ACTIVE_HIGH>;
+		wp-gpios = <&gpio1 2 GPIO_ACTIVE_HIGH>;
+	};
+
+	pinctrl {
+		compatible = "lantiq,pinctrl-falcon";
+
+		asc0_func1: func1 {
+			func1_tx {
+				lantiq,pins = "io32";
+				lantiq,mux = <1>;
+				lantiq,output = <0>;
+			};
+			func1_rx {
+				lantiq,pins = "io33";
+				lantiq,mux = <0>;
+			};
+		};
+
+		asc0_func2: func2 {
+			func2_tx {
+				lantiq,pins = "io32";
+				lantiq,mux = <0>;
+			};
+			func2_rx {
+				lantiq,pins = "io33";
+				lantiq,mux = <1>;
+				lantiq,input = <0>;
+			};
+		};
+
+		asc0_func3: func3 {
+			func3_tx {
+				lantiq,pins = "io32";
+				lantiq,mux = <1>;
+				lantiq,output = <0>;
+			};
+			func3_rx {
+				lantiq,pins = "io33";
+				lantiq,mux = <1>;
+				lantiq,input = <0>;
+			};
+		};
+	};
+
+	pinselect-asc0 {
+		compatible = "lantiq,pinselect-asc0";
+		pinctrl-names = "asc0", "func1", "func2", "func3";
+		pinctrl-0 = <&asc0_pins>;
+		pinctrl-1 = <&asc0_func1>;
+		pinctrl-2 = <&asc0_func2>;
+		pinctrl-3 = <&asc0_func3>;
+	};
+};
+
+&serial0 {
+	pinctrl-names = "default";
+	/* Preserve U-Boot ASC0 pinmux */
+	pinctrl-0 = < >;
+};
+
+/* Explicitly keep SoC I2C disabled so VPE1 owns gpio-39/40 exclusively */
+&i2c {
+	status = "disabled";
+};
+
+&ebu_cs0 {
+	/* Disable simple-bus so SPI core probes flash@0 properly on Linux 6.12 */
+	compatible = "lantiq,sflash-falcon";
+	#address-cells = <1>;
+	#size-cells = <0>;
+	/delete-property/ ranges;
+
+	flash@0 {
+		reg = <0>;
+		compatible = "jedec,spi-nor";
+		spi-max-frequency = <50000000>;
+		m25p,fast-read;
+
+		partitions {
+			compatible = "fixed-partitions";
+			#address-cells = <1>;
+			#size-cells = <1>;
+
+			partition@0 {
+				reg = <0x000000 0x040000>;
+				label = "u-boot";
+				read-only;
+			};
+
+			partition@40000 {
+				reg = <0x040000 0x020000>;
+				label = "u-boot-env";
+			};
+
+			partition@60000 {
+				reg = <0x060000 0xf80000>;
+				label = "firmware";
+				compatible = "denx,uimage";
+			};
+
+			partition@fe0000 {
+				reg = <0xfe0000 0x020000>;
+				label = "factory";
+				read-only;
+			};
+		};
+	};
+};

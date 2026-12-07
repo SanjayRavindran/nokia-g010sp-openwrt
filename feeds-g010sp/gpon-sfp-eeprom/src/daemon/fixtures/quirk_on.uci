@@ -1,0 +1,15 @@
+# Quirk on, restricted profile, BR follows an explicit 2.5G mode.
+
+config sfp_eeprom 'other'
+	option vendor_name 'NOT_THIS'
+
+config sfp_eeprom 'default'
+	option host_quirk '1'
+	option eeprom '1'
+	option falcon_sgmii_mode '5'
+	option addr_eeprom_0 '0x50'
+	option addr_eeprom_1 '0x51'
+	option vendor_rev '1.0'
+	option serial_no 'ABCD1234'
+	option datecode '260101'
+	option vendor_oui '001A2B'

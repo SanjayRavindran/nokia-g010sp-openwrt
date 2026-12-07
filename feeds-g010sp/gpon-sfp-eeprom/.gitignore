@@ -1,0 +1,8 @@
+fw/test_i2c
+fw/test_vpe_limit
+fw/test_tc_sample
+fw/*.bin
+fw/*.elf
+fw/*.o
+src/daemon/test_sfp_eeprom
+src/daemon/*.o

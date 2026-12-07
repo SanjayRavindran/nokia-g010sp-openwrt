@@ -1,0 +1,26 @@
+From: Nokia G-010S-P OpenWrt Port <local>
+Subject: [PATCH] pinctrl: falcon: activate and enable pad bank clock before reading LTQ_PADC_AVAIL
+
+On Lantiq Falcon PEB98035 hardware, pad banks can be clock-gated before
+pinctrl_falcon_probe() runs. Reading LTQ_PADC_AVAIL prior to clk_enable()
+returns 0 (0 pins registered), causing hrst (pin 6) and consumers like
+i2c-gpio (gpio 37/38) to fail with "pin X is not registered".
+Activate and enable each pad bank clock before reading LTQ_PADC_AVAIL.
+
+--- a/drivers/pinctrl/pinctrl-falcon.c
++++ b/drivers/pinctrl/pinctrl-falcon.c
+@@ -468,12 +468,13 @@ static int pinctrl_falcon_probe(struct platform_device *pdev)
+ 			return PTR_ERR(falcon_info.membase[*bank]);
+ 		}
+ 
++		clk_activate(falcon_info.clk[*bank]);
++		clk_enable(falcon_info.clk[*bank]);
+ 		avail = pad_r32(falcon_info.membase[*bank],
+ 					LTQ_PADC_AVAIL);
+ 		pins = fls(avail);
+ 		lantiq_load_pin_desc(&falcon_pads[pad_count], *bank, pins);
+ 		pad_count += pins;
+-		clk_enable(falcon_info.clk[*bank]);
+ 		dev_dbg(&pdev->dev, "found %s with %d pads\n",
+ 				res.name, pins);
+ 	}

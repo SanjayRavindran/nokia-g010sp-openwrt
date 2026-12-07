@@ -1,0 +1,54 @@
+{
+  "admin/gpon": {
+    "title": "GPON",
+    "order": 40,
+    "action": {
+      "type": "firstchild"
+    },
+    "depends": {
+      "acl": [
+        "luci-app-gpon"
+      ]
+    }
+  },
+  "admin/gpon/status": {
+    "title": "Status",
+    "order": 10,
+    "action": {
+      "type": "view",
+      "path": "gpon/status"
+    }
+  },
+  "admin/gpon/identity": {
+    "title": "Identity",
+    "order": 20,
+    "action": {
+      "type": "view",
+      "path": "gpon/identity"
+    }
+  },
+  "admin/gpon/sfp": {
+    "title": "SFP & DDM",
+    "order": 30,
+    "action": {
+      "type": "view",
+      "path": "gpon/sfp"
+    }
+  },
+  "admin/gpon/pon": {
+    "title": "PON & Optics",
+    "order": 40,
+    "action": {
+      "type": "view",
+      "path": "gpon/pon"
+    }
+  },
+  "admin/gpon/diagnostics": {
+    "title": "Diagnostics",
+    "order": 50,
+    "action": {
+      "type": "view",
+      "path": "gpon/diagnostics"
+    }
+  }
+}

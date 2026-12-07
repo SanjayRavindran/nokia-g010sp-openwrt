@@ -1,0 +1,61 @@
+#!/bin/sh /etc/rc.common
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# SGMII host link of the stick. START=64: after omcid-libre (62), which owns
+# FIO_GPE_INIT. mod_onu refuses every LAN command until the GPE is up, so
+# gpon-lan polls for it (up to 'wait' seconds) in the background instead of
+# blocking the boot. The driver modules are already loaded by S10boot
+# (kmodloader), so lct0 exists and netifd has configured it by now; it gets
+# its carrier when the link comes up.
+START=64
+STOP=10
+
+LOG="logger -t gpon-lan"
+
+run_setup() {
+	local uni netdev max_frame speed wait tries=0 rc out
+
+	config_load gpon_lan
+	config_get uni main uni 3
+	config_get netdev main netdev lct0
+	config_get max_frame main max_frame 1518
+	config_get speed main speed 1000
+	config_get wait main wait 120
+
+	while [ "$tries" -lt 3 ]; do
+		out=$(/usr/sbin/gpon-lan setup --uni "$uni" --netdev "$netdev" \
+			--max-frame "$max_frame" --speed "$speed" --wait "$wait" 2>&1)
+		rc=$?
+		[ -n "$out" ] && echo "$out" | $LOG
+		[ "$rc" = 0 ] && break
+		tries=$((tries + 1))
+		$LOG "setup attempt $tries failed, retrying"
+		sleep 5
+	done
+	[ "$tries" -ge 3 ] && { $LOG "giving up: LAN not configured"; return 1; }
+
+	# diagnostics only: report the link once it settles (see dmesg for the PCS)
+	tries=0
+	while [ "$tries" -lt 40 ]; do
+		[ "$(cat /sys/class/net/$netdev/carrier 2>/dev/null)" = 1 ] && {
+			$LOG "$netdev carrier up"
+			return 0
+		}
+		tries=$((tries + 1))
+		sleep 1
+	done
+	$LOG "$netdev has no carrier after 40 s (no link partner on the SGMII side?)"
+}
+
+start() {
+	for p in 7 8; do [ -e /sys/class/gpio/export ] && [ ! -e "/sys/class/gpio/gpio$p" ] && echo "$p" > /sys/class/gpio/export 2>/dev/null || true; done
+	config_load gpon_lan
+	config_get_bool enabled main enabled 1
+	[ "$enabled" = 1 ] || return 0
+	[ -c /dev/onu0 ] || { $LOG "no /dev/onu0 (kmod-gpon-onu loaded?)"; return 1; }
+	( run_setup ) &
+}
+
+stop() {
+	:
+}

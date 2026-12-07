@@ -1,0 +1,31 @@
+From: Nokia G-010S-P OpenWrt Port <local>
+Subject: [PATCH] MIPS: VPE: fail cleanly in vpe1_sw_start/stop when VPE1 is absent
+
+get_vpe() returns NULL when the VPE loader created no VPE (for example if
+booted without maxvpes=1 maxtcs=1). Guard vpe1_sw_start() and vpe1_sw_stop()
+against a NULL struct vpe pointer instead of dereferencing it.
+
+--- a/arch/mips/kernel/vpe-mt.c
++++ b/arch/mips/kernel/vpe-mt.c
+@@ -529,6 +529,11 @@ int32_t vpe1_sw_start(void *sw_start_addr, uint32_t tcmask, uint32_t flags)
+ 	struct vpe *v = get_vpe(tclimit);
+ 	struct vpe_notifications *not;
+ 
++	if (!v) {
++		pr_err("vpe1_sw_start: no VPE1 (bootargs need maxvpes=1 maxtcs=1)\n");
++		return -1;
++	}
++
+ 	if (tcmask || flags) {
+ 		pr_warn("Currently tcmask and flags should be 0. Other values are not supported\n");
+ 		return -1;
+@@ -556,6 +561,9 @@ int32_t vpe1_sw_stop(uint32_t flags)
+ {
+ 	struct vpe *v = get_vpe(tclimit);
+ 
++	if (!v)
++		return -1;
++
+ 	if (!vpe_free(v)) {
+ 		pr_debug("RP Stopped\n");
+ 		return 0;

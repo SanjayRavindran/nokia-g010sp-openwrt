@@ -1,0 +1,93 @@
+From: Juan Manuel Reyes <juanmreyesa@gmail.com>
+Subject: [PATCH] spi: falcon: add spi-mem exec_op
+
+spi-nor goes through spi-mem; its generic fallback splits an op into one
+transfer per phase and fills dummy bytes with 0xff. The falcon state
+machine expects opcode+address+zeroed dummy in the first transfer (m25p80
+style), so the address was sent as data and every read returned the same
+bytes. Build the op the way the controller wants it.
+
+---
+--- a/drivers/spi/spi-falcon.c	2026-10-30 01:44:46.123382354 -0300
++++ b/drivers/spi/spi-falcon.c	2026-10-30 01:44:46.132411703 -0300
+@@ -8,6 +8,7 @@
+ #include <linux/device.h>
+ #include <linux/platform_device.h>
+ #include <linux/spi/spi.h>
++#include <linux/spi/spi-mem.h>
+ #include <linux/delay.h>
+ #include <linux/of.h>
+ #include <linux/of_platform.h>
+@@ -388,6 +389,64 @@
+ 	return 0;
+ }
+ 
++/*
++ * spi-nor (6.x) habla por spi-mem, cuyo fallback parte cada operación en
++ * transfers separados (opcode, dirección, dummy con 0xff, datos). La máquina
++ * de estados de arriba espera opcode+dirección+dummy (en cero) en el primer
++ * transfer, como hacía m25p80: sin esto la dirección sale como datos y toda
++ * lectura devuelve lo mismo. Armamos la operación como el hardware la quiere.
++ */
++static bool falcon_sflash_supports_op(struct spi_mem *mem,
++				      const struct spi_mem_op *op)
++{
++	if (op->cmd.nbytes != 1 || op->cmd.buswidth > 1)
++		return false;
++	/* SFCMD: alen = 3 fijo en la máquina de estados, dumlen < 16 */
++	if (op->addr.nbytes != 0 && op->addr.nbytes != 3)
++		return false;
++	if (op->dummy.nbytes && (op->addr.nbytes != 3 || op->dummy.nbytes > 15))
++		return false;
++	if ((op->addr.nbytes && op->addr.buswidth > 1) ||
++	    (op->dummy.nbytes && op->dummy.buswidth > 1) ||
++	    (op->data.nbytes && op->data.buswidth > 1))
++		return false;
++	return spi_mem_default_supports_op(mem, op);
++}
++
++static int falcon_sflash_exec_op(struct spi_mem *mem,
++				 const struct spi_mem_op *op)
++{
++	u8 cmd[1 + 3 + 15] = { op->cmd.opcode };	/* dummy = 0 */
++	struct spi_transfer t = {
++		.tx_buf = cmd,
++		.len = 1 + op->addr.nbytes + op->dummy.nbytes,
++	};
++	struct spi_transfer d = { .len = op->data.nbytes };
++	unsigned long flags;
++	int i, ret;
++
++	for (i = 0; i < op->addr.nbytes; i++)
++		cmd[1 + i] = op->addr.val >> (8 * (op->addr.nbytes - 1 - i));
++	if (op->data.dir == SPI_MEM_DATA_OUT)
++		d.tx_buf = op->data.buf.out;
++	else
++		d.rx_buf = op->data.buf.in;
++
++	spin_lock_irqsave(&ebu_lock, flags);
++	ret = falcon_sflash_xfer(mem->spi, &t, FALCON_SPI_XFER_BEGIN |
++				 (op->data.nbytes ? 0 : FALCON_SPI_XFER_END));
++	if (!ret && op->data.nbytes)
++		ret = falcon_sflash_xfer(mem->spi, &d, FALCON_SPI_XFER_END);
++	spin_unlock_irqrestore(&ebu_lock, flags);
++
++	return ret;
++}
++
++static const struct spi_controller_mem_ops falcon_sflash_mem_ops = {
++	.supports_op = falcon_sflash_supports_op,
++	.exec_op = falcon_sflash_exec_op,
++};
++
+ static int falcon_sflash_probe(struct platform_device *pdev)
+ {
+ 	struct falcon_sflash *priv;
+@@ -405,6 +464,7 @@
+ 	host->flags = SPI_CONTROLLER_HALF_DUPLEX;
+ 	host->setup = falcon_sflash_setup;
+ 	host->transfer_one_message = falcon_sflash_xfer_one;
++	host->mem_ops = &falcon_sflash_mem_ops;
+ 	host->dev.of_node = pdev->dev.of_node;
+ 
+ 	ret = devm_spi_register_controller(&pdev->dev, host);

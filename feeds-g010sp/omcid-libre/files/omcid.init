@@ -1,0 +1,501 @@
+#!/bin/sh /etc/rc.common
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# omcid-libre. START=62: after gpon-identity (START=09), kmodloader
+# (S10boot) and of the stock optics (60). The laser TX is NOT switched on by this
+# script or by the daemon: the driver's PLOAM FSM does it once ranging completes,
+# and only if the line was enabled (option line_enable '1', off by
+# default) and gpon-optic-drv's optical config is correct.
+START=62
+STOP=10
+USE_PROCD=1
+
+PROG=/usr/sbin/omcid-libre
+omcid_ini_for_profile() {
+	case "$1" in
+	veip) echo /etc/omcid-libre/veip.ini ;;
+	pptp) echo /etc/omcid-libre/pptp.ini ;;
+	*) echo /etc/omcid-libre/custom.ini ;;
+	esac
+}
+
+omcid_arb_mode_want() {
+	local spd=""
+	[ -n "${OMCID_CMDLINE_FILE+x}" ] && return 0
+	spd=$(uci -q get gpon_lan.main.speed 2>/dev/null || echo 1000)
+	[ "$spd" = "2500" ] && echo 1 || echo 0
+}
+
+start_service() {
+	local line_enable device gpe_apply gpe_max_writes gpe_window lct_uni lct_capture
+	local force_hw_init voice_bp swdl_dir swdl_policy mib_profile INI arb_mode
+
+	config_load omcid
+	config_get mib_profile main mib_profile veip
+	INI=$(omcid_ini_for_profile "$mib_profile")
+	config_get_bool line_enable main line_enable 0
+	config_get_bool force_hw_init main force_hw_init 0
+	config_get device main device /dev/onu0
+	config_get_bool gpe_apply main gpe_apply 0
+	config_get gpe_max_writes main gpe_max_writes 256
+	config_get gpe_window main gpe_window 60
+	config_get lct_uni main lct_uni 3
+	case "$lct_uni" in
+	0|1|2|3) ;;
+	*)
+		logger -t omcid "lct_uni=$lct_uni outside 0..3; using 3"
+		lct_uni=3
+		;;
+	esac
+	config_get lct_capture main lct_capture mgmt
+	case "$lct_capture" in
+	mgmt|all) ;;
+	*)
+		logger -t omcid "lct_capture=$lct_capture is neither mgmt nor all; using mgmt"
+		lct_capture=mgmt
+		;;
+	esac
+	# Empty by default: software downloads from the OLT (ME 7) are rejected
+	# as before. With a directory they are dumped there (swdl.c) and the CRC is
+	# checked; Activate/Commit are always rejected, the image is never applied.
+	config_get swdl_dir main swdl_dir ''
+	config_get swdl_policy main swdl_policy reject
+	case "$swdl_policy" in
+	reject|stage_ack) ;;
+	*) swdl_policy=reject ;;
+	esac
+
+	[ -r "$INI" ] || {
+		logger -t omcid "$INI is missing; not starting"
+		return 1
+	}
+	[ -c "$device" ] || {
+		logger -t omcid "$device is missing (is kmod-gpon-onu loaded?)"
+		return 1
+	}
+	# The driver asks for a2x/falcon_gpe_fw.bin (and a2x/tse0..5.bin) during
+	# gpe_init; without them the init fails (and the kernel waits for the
+	# user-space fallback first). Say so in the log instead of failing blind.
+	[ -r /lib/firmware/a2x/falcon_gpe_fw.bin ] || \
+		logger -t omcid "/lib/firmware/a2x/falcon_gpe_fw.bin is missing (gpon-pe-firmware); gpe_init will fail"
+	mkdir -p /var/run/omcid
+	chmod 0755 /var/run/omcid
+	# The flag is not passed in argv: procd would repeat it on every respawn and
+	# gpe_init would zero packet mode and LOCALMAC again, with no gpon-lan.
+	omcid_arm_force_stamp "$force_hw_init"
+	voice_bp=$(omcid_voice_bp_want)
+	procd_open_instance
+	procd_set_param command "$PROG" --run --device "$device" --lct-uni "$lct_uni" \
+		--lct-capture "$lct_capture"
+	arb_mode=$(omcid_arb_mode_want)
+	[ -n "$arb_mode" ] && procd_append_param command --gpe-arb-mode "$arb_mode"
+	[ "$line_enable" = 1 ] && procd_append_param command --line-enable
+	[ "$gpe_apply" = 1 ] && procd_append_param command --gpe-apply \
+		--gpe-max-writes "$gpe_max_writes" --gpe-window "$gpe_window"
+	# Also with gpe_apply=0: the daemon logs that there is no engine and does not create the BP.
+	[ "$voice_bp" = 1 ] && procd_append_param command --voice-bp
+	if [ -n "$swdl_dir" ]; then
+		mkdir -p "$swdl_dir"
+		procd_append_param command --swdl-dir "$swdl_dir"
+	fi
+	[ "$swdl_policy" = stage_ack ] && procd_append_param command --swdl-policy stage_ack
+	procd_append_param command "$INI"
+	procd_set_param respawn 3600 5 5
+	procd_set_param stderr 1
+	procd_close_instance
+	omcid_kick_lan_if_force "$force_hw_init"
+}
+
+# What reload does, depending on the requested capture and the process's.
+# $1: valor UCI (mgmt, all, u otra cosa). $2: all|mgmt|unset|down.
+# Imprime restart o hup. down = no hay proceso: HUP no lo arranca.
+# unset = process present but without --lct-capture: the daemon uses mgmt.
+omcid_lct_reload_action() {
+	local want="$1" running="$2"
+
+	case "$want" in
+	mgmt|all) ;;
+	*) want=mgmt ;;
+	esac
+	case "$running" in
+	down)
+		echo hup
+		return
+		;;
+	unset|"") running=mgmt ;;
+	mgmt|all) ;;
+	*) running=mgmt ;;
+	esac
+	if [ "$running" != "$want" ]; then
+		echo restart
+	else
+		echo hup
+	fi
+}
+
+# all|mgmt from argv, unset if the process has no flag, down if there is no
+# process. OMCID_CMDLINE_FILE (tests) is a NUL-separated argv.
+omcid_capture_from_args() {
+	local prev="" a
+
+	for a in "$@"; do
+		if [ "$prev" = "--lct-capture" ]; then
+			case "$a" in
+			mgmt|all) echo "$a" ;;
+			*) echo unset ;;
+			esac
+			return
+		fi
+		prev=$a
+	done
+	echo unset
+}
+
+# argv words, or the word down if there is no process.
+# OMCID_CMDLINE_FILE (tests) is a NUL-separated argv.
+omcid_running_words() {
+	local file pid
+
+	if [ -n "${OMCID_CMDLINE_FILE+x}" ]; then
+		file=$OMCID_CMDLINE_FILE
+		[ -r "$file" ] || {
+			echo down
+			return
+		}
+	else
+		pid=$(pidof omcid-libre 2>/dev/null) || {
+			echo down
+			return
+		}
+		pid=${pid%% *}
+		file=/proc/$pid/cmdline
+		[ -r "$file" ] || {
+			echo down
+			return
+		}
+	fi
+	tr '\0' ' ' < "$file"
+}
+
+omcid_running_lct_capture() {
+	local words
+
+	words=$(omcid_running_words)
+	[ "$words" = down ] && {
+		echo down
+		return
+	}
+	# This service's argv never contain spaces.
+	# shellcheck disable=SC2086
+	omcid_capture_from_args $words
+}
+
+# cap uni line gpe voice. uni is unset when there is no --lct-uni (the daemon uses 3),
+# bad if the value is not 0..3. line, gpe and voice are 0 or 1.
+omcid_start_tuple_from_args() {
+	local prev="" a cap=unset uni=unset line=0 gpe=0 voice=0
+
+	for a in "$@"; do
+		if [ "$prev" = "--lct-capture" ]; then
+			case "$a" in
+			mgmt|all) cap=$a ;;
+			*) cap=unset ;;
+			esac
+			prev=""
+			continue
+		fi
+		if [ "$prev" = "--lct-uni" ]; then
+			case "$a" in
+			0|1|2|3) uni=$a ;;
+			*) uni=bad ;;
+			esac
+			prev=""
+			continue
+		fi
+		case "$a" in
+		--lct-capture|--lct-uni)
+			prev=$a
+			;;
+		--line-enable)
+			line=1
+			prev=""
+			;;
+		--gpe-apply)
+			gpe=1
+			prev=""
+			;;
+		--voice-bp)
+			voice=1
+			prev=""
+			;;
+		*)
+			prev=""
+			;;
+		esac
+	done
+	echo "$cap $uni $line $gpe $voice"
+}
+
+# down, o "cap uni line gpe voice".
+omcid_running_start_tuple() {
+	local words
+
+	words=$(omcid_running_words)
+	[ "$words" = down ] && {
+		echo down
+		return
+	}
+	# shellcheck disable=SC2086
+	omcid_start_tuple_from_args $words
+}
+
+omcid_norm_uni() {
+	case "$1" in
+	0|1|2|3) echo "$1" ;;
+	*) echo 3 ;;
+	esac
+}
+
+# Same as OpenWrt's config_get_bool: 1/on/true/yes/enabled.
+omcid_norm_bool() {
+	case "$1" in
+	1|on|true|yes|enabled) echo 1 ;;
+	*) echo 0 ;;
+	esac
+}
+
+# 1 if omcid or gpon_voice request BP 4. Both at 0 (or absent) leave it
+# off. An explicit omcid 0 does not turn off a gpon_voice 1: the installed config
+# ships option voice_bp '0'.
+omcid_voice_bp_enabled() {
+	local a b
+
+	a=$(omcid_norm_bool "$1")
+	b=$(omcid_norm_bool "$2")
+	if [ "$a" = 1 ] || [ "$b" = 1 ]; then
+		echo 1
+	else
+		echo 0
+	fi
+}
+
+# omcid.main.voice_bp or gpon_voice.settings.voice_bp. It is not inferred from
+# device=host or the voice VLAN. The gpon-voice package ships no voice_bp:
+# absent is 0.
+# OMCID_GPON_VOICE_CONFIG replaces /etc/config/gpon_voice (tests).
+# OMCID_GPON_VOICE_BP, if defined (even empty), replaces the read of
+# gpon_voice: the tests' config_get only looks at the option name.
+omcid_voice_bp_want() {
+	local omcid_v gpon_v gpon_cfg
+
+	config_load omcid
+	config_get omcid_v main voice_bp 0
+	gpon_v=0
+	if [ -n "${OMCID_GPON_VOICE_BP+x}" ]; then
+		gpon_v=$OMCID_GPON_VOICE_BP
+	else
+		gpon_cfg=${OMCID_GPON_VOICE_CONFIG:-/etc/config/gpon_voice}
+		if [ -r "$gpon_cfg" ]; then
+			config_load gpon_voice
+			config_get gpon_v settings voice_bp 0
+			config_load omcid
+		fi
+	fi
+	omcid_voice_bp_enabled "$omcid_v" "$gpon_v"
+}
+
+# Restart if the capture, the UNI, line_enable, gpe_apply or voice_bp changes.
+# $1..$8: want_cap run_cap want_uni run_uni want_line run_line want_gpe run_gpe.
+# $9 $10: want_voice run_voice. Si faltan, valen 0.
+# run_cap=down → hup (no arranca un servicio parado).
+# a running uni of "unset" is the daemon default, 3.
+omcid_reload_action() {
+	local cap want_uni run_uni
+
+	cap=$(omcid_lct_reload_action "$1" "$2")
+	[ "$cap" = restart ] && {
+		echo restart
+		return
+	}
+	[ "$2" = down ] && {
+		echo hup
+		return
+	}
+	want_uni=$(omcid_norm_uni "$3")
+	run_uni=$4
+	[ "$run_uni" = unset ] && run_uni=3
+	if [ "$want_uni" != "$run_uni" ] ||
+		[ "$(omcid_norm_bool "$5")" != "$(omcid_norm_bool "$6")" ] ||
+		[ "$(omcid_norm_bool "$7")" != "$(omcid_norm_bool "$8")" ] ||
+		[ "$(omcid_norm_bool "${9:-0}")" != "$(omcid_norm_bool "${10:-0}")" ]; then
+		echo restart
+	else
+		echo hup
+	fi
+}
+
+# option force_hw_init 1 and this start has not applied it yet.
+# OMCID_FORCE_APPLIED (tests) sustituye /var/run/omcid/force-applied.
+omcid_force_pending() {
+	local done="${OMCID_FORCE_APPLIED:-/var/run/omcid/force-applied}"
+
+	[ "$(omcid_norm_bool "$1")" = 1 ] || return 1
+	[ -f "$done" ] && return 1
+	return 0
+}
+
+# $1 = 1 creates the one-start stamp. $1 = 0 removes it, together with the
+# "already applied" mark, so a later force can enter again.
+# It always removes the gpe_init signal: if one is left from an earlier force,
+# the kick would see it before this process zeroes the MAC again.
+# OMCID_FORCE_STAMP, OMCID_FORCE_APPLIED and OMCID_FORCE_GPE_DONE are the paths.
+omcid_arm_force_stamp() {
+	local stamp="${OMCID_FORCE_STAMP:-/var/run/omcid/force-hw-init}"
+	local done="${OMCID_FORCE_APPLIED:-/var/run/omcid/force-applied}"
+	local gpe="${OMCID_FORCE_GPE_DONE:-/var/run/omcid/force-gpe-done}"
+
+	rm -f "$gpe"
+	if [ "$1" = 1 ]; then
+		: > "$stamp"
+		: > "$done"
+	else
+		rm -f "$stamp" "$done"
+	fi
+}
+
+# gpe_init with the module loaded zeroes packet mode and LOCALMAC.
+# setup rewrites the MAC, but only if it runs after that gpe_init: with
+# an already initialised GPE does not wait. The daemon creates force-gpe-done on leaving
+# gpe_init. If it does not appear, gpon-lan is not called. Packet mode
+# does not come back without reloading the module.
+# OMCID_GPON_LAN_INIT (tests) replaces /etc/init.d/gpon-lan.
+# OMCID_FORCE_GPE_WAIT is the cap in seconds (default 30).
+omcid_kick_lan_if_force() {
+	local init="${OMCID_GPON_LAN_INIT:-/etc/init.d/gpon-lan}"
+	local gpe="${OMCID_FORCE_GPE_DONE:-/var/run/omcid/force-gpe-done}"
+	local wait_s="${OMCID_FORCE_GPE_WAIT:-30}"
+	local i=0
+
+	[ "$1" = 1 ] || return 0
+	while [ ! -f "$gpe" ] && [ "$i" -lt "$wait_s" ]; do
+		sleep 1
+		i=$((i + 1))
+	done
+	if [ ! -f "$gpe" ]; then
+		logger -t omcid "force-hw-init: gpe_init did not signal; not restarting gpon-lan (LOCALMAC may still be zero)"
+		return 0
+	fi
+	rm -f "$gpe"
+	logger -t omcid "force-hw-init: gpe_init zeroed packet mode and LOCALMAC; gpon-lan restart"
+	if ! "$init" restart; then
+		logger -t omcid "force-hw-init: gpon-lan restart failed; LOCALMAC may still be zero"
+	fi
+}
+
+reload_service() {
+	[ -x /etc/init.d/gpon-optic ] && /etc/init.d/gpon-optic reload
+	local lct_capture lct_uni line_enable gpe_apply force_hw_init voice_bp mib_profile want_ini arb_mode swdl_policy words
+	local tuple run_cap run_uni run_line run_gpe run_voice action
+
+	config_load omcid
+	config_get mib_profile main mib_profile ''
+	config_get lct_capture main lct_capture mgmt
+	config_get lct_uni main lct_uni 3
+	config_get line_enable main line_enable 0
+	config_get gpe_apply main gpe_apply 0
+	config_get force_hw_init main force_hw_init 0
+	config_get swdl_policy main swdl_policy reject
+	case "$swdl_policy" in
+	reject|stage_ack) ;;
+	*) swdl_policy=reject ;;
+	esac
+	voice_bp=$(omcid_voice_bp_want)
+	case "$lct_capture" in
+	mgmt|all) ;;
+	*)
+		logger -t omcid "lct_capture=$lct_capture is neither mgmt nor all; using mgmt"
+		lct_capture=mgmt
+		;;
+	esac
+	case "$lct_uni" in
+	0|1|2|3) ;;
+	*)
+		logger -t omcid "lct_uni=$lct_uni outside 0..3; using 3"
+		lct_uni=3
+		;;
+	esac
+	# HUP only re-reads the identity. The mask, the UNI, the line, gpe_apply and
+	# voice_bp enter through argv at start. An old process without the 5th field
+	# is read as voice off.
+	tuple=$(omcid_running_start_tuple)
+	if [ "$tuple" = down ]; then
+		run_cap=down
+		run_uni=unset
+		run_line=0
+		run_gpe=0
+		run_voice=0
+	else
+		# shellcheck disable=SC2086
+		set -- $tuple
+		run_cap=$1
+		run_uni=$2
+		run_line=$3
+		run_gpe=$4
+		run_voice=${5:-0}
+	fi
+	action=$(omcid_reload_action "$lct_capture" "$run_cap" "$lct_uni" "$run_uni" \
+		"$line_enable" "$run_line" "$gpe_apply" "$run_gpe" "$voice_bp" "$run_voice")
+	if [ "$action" != restart ] && omcid_force_pending "$force_hw_init"; then
+		action=restart
+		logger -t omcid "force_hw_init=1 pending for a start; restarting"
+	fi
+	if [ "$action" != restart ] && [ "$tuple" != down ] && [ -n "$mib_profile" ]; then
+		want_ini=$(omcid_ini_for_profile "$mib_profile")
+		words=$(omcid_running_words)
+		case " $words " in
+		*" $want_ini "*) ;;
+		*) action=restart; logger -t omcid "mib_profile=$mib_profile changed; restarting" ;;
+		esac
+	fi
+	if [ "$action" != restart ] && [ "$tuple" != down ]; then
+		arb_mode=$(omcid_arb_mode_want)
+		if [ -n "$arb_mode" ]; then
+			words=$(omcid_running_words)
+			case " $words " in
+			*" --gpe-arb-mode $arb_mode "*) ;;
+			*) action=restart; logger -t omcid "gpe_arb_mode=$arb_mode changed; restarting" ;;
+			esac
+		fi
+	fi
+	if [ "$action" != restart ] && [ "$tuple" != down ]; then
+		words=$(omcid_running_words)
+		case "$swdl_policy" in
+		stage_ack)
+			case " $words " in
+			*" --swdl-policy stage_ack "*) ;;
+			*) action=restart; logger -t omcid "swdl_policy=stage_ack changed; restarting" ;;
+			esac
+			;;
+		*)
+			case " $words " in
+			*" --swdl-policy stage_ack "*) action=restart; logger -t omcid "swdl_policy=reject changed; restarting" ;;
+			esac
+			;;
+		esac
+	fi
+	if [ "$action" = restart ]; then
+		logger -t omcid "lct_capture=$lct_capture (running: $run_cap) lct_uni=$lct_uni (running: $run_uni) line_enable=$line_enable (running: $run_line) gpe_apply=$gpe_apply (running: $run_gpe) voice_bp=$voice_bp (running: $run_voice); restarting"
+		restart
+		return
+	fi
+	procd_send_signal omcid "*" HUP
+}
+
+service_triggers() {
+	# gpon: gpon-identity reescribe /var/run/gpon/identity. Este reload no
+	# changes argv (lct, line, gpe live in the omcid config), so
+	# reload_service sends HUP and omcid_reload re-reads the identity. The 1 s
+	# tick covers a HUP arriving before the rewrite.
+	# gpon_voice: settings.voice_bp enters through argv; the reload restarts if it changes.
+	procd_add_reload_trigger omcid gpon gpon_voice gpon_lan gpon_optic
+}

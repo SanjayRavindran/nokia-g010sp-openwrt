@@ -1,0 +1,17 @@
+From: Falcon GPON feed <falcon-gpon-feed@local>
+Subject: [PATCH] MIPS: VPE: leave configuration state when TC is active
+
+vpe_run() enters MVP configuration state before checking the TC. Clear VPC
+before re-enabling VPE execution on the error path, as on the success path.
+
+---
+--- a/arch/mips/kernel/vpe-mt.c
++++ b/arch/mips/kernel/vpe-mt.c
+@@ -64,6 +64,7 @@ int vpe_run(struct vpe *v)
+ 	/* should check it is halted, and not activated */
+ 	if ((read_tc_c0_tcstatus() & TCSTATUS_A) ||
+ 	   !(read_tc_c0_tchalt() & TCHALT_H)) {
++		clear_c0_mvpcontrol(MVPCONTROL_VPC);
+ 		evpe(vpeflags);
+ 		emt(dmt_flag);
+ 		local_irq_restore(flags);

@@ -1,0 +1,24 @@
+# Add to gpon-sfp-eeprom/Makefile while G11a owns that file.
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# define Package/sfp-eeprom
+#   SECTION:=utils
+#   CATEGORY:=Utilities
+#   TITLE:=SFP EEPROM userspace daemon
+#   DEPENDS:=+kmod-gpon-sfp-eeprom +libuci +libubox
+# endef
+#
+# define Build/Compile
+#   $(MAKE) -C $(PKG_BUILD_DIR)/src/daemon \
+#     CC="$(TARGET_CC)" CPPFLAGS="-I$(PKG_BUILD_DIR)/include -I$(STAGING_DIR)/usr/include" \
+#     CFLAGS="$(TARGET_CFLAGS) -std=c11 -Wall -Wextra -Werror" \
+#     LDFLAGS="$(TARGET_LDFLAGS)" all
+# endef
+#
+# define Package/sfp-eeprom/install
+#   $(INSTALL_DIR) $(1)/usr/sbin $(1)/etc/init.d $(1)/etc/config
+#   $(INSTALL_BIN) $(PKG_BUILD_DIR)/src/daemon/sfp-eeprom $(1)/usr/sbin/
+#   $(INSTALL_BIN) $(PKG_BUILD_DIR)/files/sfp-eeprom.init $(1)/etc/init.d/sfp-eeprom
+#   $(INSTALL_CONF) $(PKG_BUILD_DIR)/files/sfp_eeprom.config $(1)/etc/config/sfp_eeprom
+# endef
+# $(eval $(call BuildPackage,sfp-eeprom))

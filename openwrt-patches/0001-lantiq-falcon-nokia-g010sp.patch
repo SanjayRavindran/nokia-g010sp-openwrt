@@ -1,0 +1,89 @@
+diff --git a/target/linux/lantiq/falcon/base-files/etc/board.d/02_network b/target/linux/lantiq/falcon/base-files/etc/board.d/02_network
+index be214df..40bc8c7 100644
+--- a/target/linux/lantiq/falcon/base-files/etc/board.d/02_network
++++ b/target/linux/lantiq/falcon/base-files/etc/board.d/02_network
+@@ -11,23 +11,15 @@ lantiq_setup_interfaces()
+ 	local board="$1"
+ 
+ 	case "$board" in
++	nokia,g-010s-p)
++		ucidef_set_interface_lan 'lct0'
++		;;
+ 	*)
+ 		ucidef_set_interface_lan 'eth0'
+ 		;;
+ 	esac
+ }
+ 
+-lantiq_setup_dsl()
+-{
+-	local board="$1"
+-	local annex="a"
+-
+-	case "$board" in
+-	esac
+-
+-	lantiq_setup_dsl_helper "$annex"
+-}
+-
+ lantiq_setup_macs()
+ {
+ 	local board="$1"
+@@ -44,7 +36,6 @@ lantiq_setup_macs()
+ board_config_update
+ board=$(board_name)
+ lantiq_setup_interfaces $board
+-lantiq_setup_dsl $board
+ lantiq_setup_macs $board
+ board_config_flush
+ 
+diff --git a/target/linux/lantiq/falcon/config-6.12 b/target/linux/lantiq/falcon/config-6.12
+index b176d6e..9d8186c 100644
+--- a/target/linux/lantiq/falcon/config-6.12
++++ b/target/linux/lantiq/falcon/config-6.12
+@@ -1,10 +1,13 @@
+-CONFIG_MTD_NAND_CORE=y
+-CONFIG_MTD_NAND_ECC=y
+-CONFIG_MTD_NAND_ECC_SW_HAMMING=y
+-CONFIG_MTD_RAW_NAND=y
+-CONFIG_MTD_SPLIT_FIRMWARE_NAME="linux"
++CONFIG_GPIO_FALCON=y
++CONFIG_IFX_VPE_EXT=y
++CONFIG_MIPS_VPE_LOADER=y
++CONFIG_MIPS_VPE_LOADER_TOM=y
++# CONFIG_MIPS_VPE_APSP_API is not set
++CONFIG_MTD_SPLIT_FIRMWARE_NAME="firmware"
+ # CONFIG_NET_SWITCHDEV is not set
+ CONFIG_PINCTRL_FALCON=y
+ CONFIG_SOC_FALCON=y
+ # CONFIG_SOC_XWAY is not set
+ CONFIG_SPI_FALCON=y
++CONFIG_PPS=y
++CONFIG_PTP_1588_CLOCK=y
+diff --git a/target/linux/lantiq/files/arch/mips/boot/dts/lantiq/falcon.dtsi b/target/linux/lantiq/files/arch/mips/boot/dts/lantiq/falcon.dtsi
+index 5705e51..1bd9a20 100644
+--- a/target/linux/lantiq/files/arch/mips/boot/dts/lantiq/falcon.dtsi
++++ b/target/linux/lantiq/files/arch/mips/boot/dts/lantiq/falcon.dtsi
+@@ -1,4 +1,5 @@
+ /dts-v1/;
++#include <dt-bindings/gpio/gpio.h>
+ 
+ / {
+ 	#address-cells = <1>;
+diff --git a/target/linux/lantiq/image/falcon.mk b/target/linux/lantiq/image/falcon.mk
+index 6269cf6..217b283 100644
+--- a/target/linux/lantiq/image/falcon.mk
++++ b/target/linux/lantiq/image/falcon.mk
+@@ -93,3 +93,12 @@ define Device/lantiq_falcon-sfp
+   IMAGE_SIZE := 7424k
+ endef
+ TARGET_DEVICES += lantiq_falcon-sfp
++
++define Device/nokia_g-010s-p
++  DEVICE_VENDOR := Nokia
++  DEVICE_MODEL := G-010S-P
++  DEVICE_DTS := falcon_nokia_g010sp
++  IMAGE_SIZE := 15872k
++  DEVICE_PACKAGES := kmod-i2c-gpio kmod-i2c-dev i2c-tools uboot-envtools ethtool
++endef
++TARGET_DEVICES += nokia_g-010s-p

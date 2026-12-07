@@ -1,0 +1,17 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# rpcd exec plugin: exposes `ubus call omcid status` without secrets.
+S=/var/run/omcid/status.json
+case "$1" in
+list)
+	echo '{ "status": {} }'
+	;;
+call)
+	case "$2" in
+	status)
+		if [ -r "$S" ]; then cat "$S"; else echo '{"omcid":"stopped"}'; fi
+		;;
+	*) echo '{ "error": "unknown method" }'; exit 1 ;;
+	esac
+	;;
+esac

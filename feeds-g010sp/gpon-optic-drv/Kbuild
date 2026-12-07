@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: GPL-2.0-only OR BSD-2-Clause
+obj-m += mod_optic.o
+mod_optic-y := $(patsubst %.c,%.o,$(wildcard $(src)/src/drv_optic_*.c))
+mod_optic-y := $(patsubst $(src)/%,%,$(mod_optic-y))
+
+ccflags-y += -DLINUX -DCONFIG_WITH_FALCON_A2X -DHAVE_CONFIG_H
+ccflags-y += -I$(src)/src -I$(src)/src/include -I$(src)/src/compat
+ccflags-y += -I$(OPTIC_OSAL_INCLUDE)
+# 6.12 dropped the global -isystem <gcc-include> (kernel has its own
+# linux/stddef.h). drv_optic_std_defs.h still includes <stddef.h>.
+ccflags-y += -isystem $(shell $(CC) -print-file-name=include)
+# 4.5.0 proc version string prints __DATE__/__TIME__. Kernel 6.12 rejects
+# those macros (-Werror=date-time). Keep the original text.
+ccflags-y += -Wno-date-time
+# Pre-existing 4.5.0 code, not port changes. GCC 14 / -Werror promotes them.
+# optic_quality is stored in optic_tableval_quality fields and bool is passed
+# where optic_activation is expected. Prototypes live in other TUs.
+ccflags-y += -Wno-enum-conversion -Wno-missing-prototypes -Wno-missing-declarations
+# ioctl still ignores copy_from_user/copy_to_user failures, as in 4.5.0.
+CFLAGS_src/drv_optic_linux.o += -Wno-unused-result

@@ -1,0 +1,12 @@
+state=5
+onu_id=42
+rx=16384
+temp=300
+bosa_temp=310
+bias=512
+tx_uw=1854
+onu_dev=1
+optic_dev=1
+tx_lockout=0
+tx_enable=1
+rx_enable=1

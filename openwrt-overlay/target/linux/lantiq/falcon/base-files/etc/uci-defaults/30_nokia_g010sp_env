@@ -1,0 +1,18 @@
+#!/bin/sh
+
+. /lib/functions.sh
+
+board=$(board_name)
+case "$board" in
+nokia,g-010s-p)
+	MTD_IDX=$(awk -F: '/"u-boot-env"/ {print $1}' /proc/mtd)
+	if [ -n "$MTD_IDX" ] && [ ! -e /etc/fw_env.config ]; then
+		cat <<ENV > /etc/fw_env.config
+/dev/${MTD_IDX} 0x00000 0x10000 0x10000
+/dev/${MTD_IDX} 0x10000 0x10000 0x10000
+ENV
+	fi
+	;;
+esac
+
+exit 0

@@ -1,0 +1,8 @@
+config sfp_eeprom 'default'
+	option host_quirk '1'
+	option vendor_rev 'TOO_LONG'
+	option vendor_oui 'ZZ'
+	option falcon_sgmii_mode 'nope'
+	option datecode '260101999'
+	option serial_no 'SN1'
+	option vendor_partno 'MA5671A'

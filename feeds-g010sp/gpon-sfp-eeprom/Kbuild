@@ -1,0 +1,2 @@
+obj-m += gpon_sfp_eeprom.o
+ccflags-y += -I$(src)/include

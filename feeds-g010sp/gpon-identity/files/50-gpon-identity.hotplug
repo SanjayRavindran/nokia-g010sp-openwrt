@@ -1,0 +1,14 @@
+#!/bin/sh
+# Sourced from hotplug-call for iface events. Re-apply MAC overrides when
+# host or lct0 comes up. netifd reads option macaddr at ifup, so a change
+# committed during this ifup takes effect on the next one.
+
+[ "$ACTION" = "ifup" ] || exit 0
+case "$INTERFACE" in
+host|lct0|lct) ;;
+*) exit 0 ;;
+esac
+
+[ -x /usr/share/gpon-identity/apply-macs.sh ] && \
+	/usr/share/gpon-identity/apply-macs.sh
+exit 0

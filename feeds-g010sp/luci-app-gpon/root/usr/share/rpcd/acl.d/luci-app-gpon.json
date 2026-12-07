@@ -1,0 +1,28 @@
+{
+  "luci-app-gpon": {
+    "description": "Read GPON/optical/SFP diagnostics and configure ONU identity, SFP EEPROM, PON/GOI, and SGMII host settings",
+    "read": {
+      "ubus": {
+        "luci.gpon": [
+          "status",
+          "identity",
+          "sfp",
+          "pon",
+          "diagnostics"
+        ],
+        "omcid": [
+          "status"
+        ]
+      }
+    },
+    "write": {
+      "uci": [
+        "gpon",
+        "omcid",
+        "gpon_optic",
+        "gpon_lan",
+        "sfp_eeprom"
+      ]
+    }
+  }
+}

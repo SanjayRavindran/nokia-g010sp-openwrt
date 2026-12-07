@@ -1,0 +1,45 @@
+# Proprietary local firmware extracts & calibration artifacts
+local-blobs/
+*.bin
+*.fw
+*.elf
+*.ko
+*.o
+*.a
+*.so
+*.apk
+*.ipk
+*.img
+*.image
+*.sqfs
+*.uImage
+*.tar.gz
+*.zip
+*.xlsx
+
+# Build & host test outputs
+build/
+bin/
+build_dir/
+staging_dir/
+omcid-libre/build/
+test_apply
+test_gpon_cal
+test_gpon_sync
+test_igmp
+test_lan
+test_monit
+test_otop
+test_sfp_eeprom
+*.pyc
+__pycache__/
+
+# Unit-specific calibration / identity / secrets
+goi_config*
+goi_age*
+goi_table_laser_ref*
+goi_table_vapd_bd*
+*backup*
+*.key
+*.pem
+.env

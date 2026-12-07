@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: GPL-2.0-only OR BSD-2-Clause
+obj-m += mod_onu.o mod_onu_netdev.o mod_onu_led_trigger.o
+mod_onu-y := $(patsubst %.c,%.o,$(wildcard $(src)/src/drv_onu_*.c))
+mod_onu-y := $(patsubst $(src)/%,%,$(mod_onu-y))
+mod_onu_netdev-y := netdev/drv_onu_netdev.o
+mod_onu_led_trigger-y := led-trigger/drv_onu_led_trigger.o
+
+ccflags-y += -DLINUX -DCONFIG_WITH_FALCON_A2X -DHAVE_CONFIG_H
+ccflags-y += -I$(src)/src -I$(src)/src/include -I$(ONU_OSAL_INCLUDE)
+# 4.5.0 proc version string prints __DATE__/__TIME__. Kernel 6.12 rejects
+# those macros (-Werror=date-time). Keep the original text.
+ccflags-y += -Wno-date-time
+# Pre-existing 4.5.0 code, not port changes. GCC 14 / -Werror promotes them.
+# Enum values are stored in differently typed fields. Prototypes of many
+# global functions live in other TUs. ioctl still ignores copy_*_user.
+ccflags-y += -Wno-enum-conversion -Wno-missing-prototypes -Wno-missing-declarations
+# Ioctl dispatch casts ONU handlers to onu_function1_t / onu_function2_t.
+ccflags-y += -Wno-cast-function-type
+CFLAGS_src/drv_onu_linux.o += -Wno-unused-result
+# 4.5.0 keeps large ioctl/CLI structs on the stack. CONFIG_FRAME_WARN is 1024.
+# OMCI message is 1980 bytes; the TR-181 counter CLI struct is about 2104.
+CFLAGS_src/drv_onu_cli.o += -Wframe-larger-than=2048
+CFLAGS_src/drv_onu_cli_misc.o += -Wframe-larger-than=3072
+CFLAGS_src/drv_onu_gpe.o += -Wframe-larger-than=2048
