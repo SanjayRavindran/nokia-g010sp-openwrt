@@ -308,6 +308,19 @@ int omcid_start(struct omcid *d, struct omci_sink *sink)
 		mark_ploam_init(d->cfg.force_gpe_done);
 	gpe_ll_enable_step(d, sink);
 	lct_setup_step(d, sink);
+	if (d->pon_programmed && d->cfg.want_line &&
+	    d->cfg.wait_lan_ready && d->cfg.wait_lan_ready[0]) {
+		int waited = 0;
+		struct timespec ts = { 0, 100000000L }; /* 100 ms */
+		while (access(d->cfg.wait_lan_ready, F_OK) != 0 && waited < 50) {
+			nanosleep(&ts, NULL);
+			waited++;
+		}
+		if (access(d->cfg.wait_lan_ready, F_OK) == 0)
+			logf_(sink, "init: LAN ready (%d ms) before PON line_enable", waited * 100);
+		else
+			logf_(sink, "init: LAN ready timeout (5000 ms); continuing with line_enable");
+	}
 	/* The TMU request_irq is in onu_line_enable_set. enable=1 already does
 	 	 * it. enable=0 installs TMU+LINK, switches TX off and stops TO0/1/2: it does not
 	 	 * switch on the FSM or the laser, and it is not line_on. If it fails it is logged and

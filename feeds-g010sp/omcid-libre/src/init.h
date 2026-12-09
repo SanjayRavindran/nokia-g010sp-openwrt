@@ -109,6 +109,7 @@ struct omcid_cfg {
 	 * with the GPE already up, setup does not wait and would write the MAC
 	 * before the wipe. */
 	const char *force_gpe_done;
+	const char *wait_lan_ready;
 	int want_line;             /* pedir FIO_ONU_LINE_ENABLE_SET(1) */
 	int swdl_policy;           /* OMCI_SWDL_REJECT | OMCI_SWDL_STAGE_ACK */
 	const char *swdl_remote;   /* NULL or "ip:port" for remote SWDL/event capture */

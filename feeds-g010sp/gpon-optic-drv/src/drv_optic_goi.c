@@ -631,7 +631,7 @@ enum optic_errorcode goi_ext_status_get ( struct optic_device *p_dev,
 	case OPTIC_BOSA_2:
 		param->loss_of_signal = irq->signal_lost;
 		if (!irq->signal_lost) {
-			if (optic_ll_rx_lol_get(&lol) == OPTIC_STATUS_OK)
+			if (optic_ll_rx_bosa_lol_get(&lol) == OPTIC_STATUS_OK)
 				irq->rx_lock_lost = lol;
 		} else {
 			irq->rx_lock_lost = true;

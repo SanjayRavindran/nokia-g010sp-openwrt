@@ -90,6 +90,9 @@ start_service() {
 		--lct-capture "$lct_capture"
 	arb_mode=$(omcid_arb_mode_want)
 	[ -n "$arb_mode" ] && procd_append_param command --gpe-arb-mode "$arb_mode"
+	if [ -z "${OMCID_CMDLINE_FILE+x}" ] && [ "$(uci -q get gpon_lan.main.enabled 2>/dev/null || echo 1)" != "0" ]; then
+		procd_append_param command --wait-lan /var/run/gpon-lan/ready
+	fi
 	[ "$line_enable" = 1 ] && procd_append_param command --line-enable
 	[ "$gpe_apply" = 1 ] && procd_append_param command --gpe-apply \
 		--gpe-max-writes "$gpe_max_writes" --gpe-window "$gpe_window"

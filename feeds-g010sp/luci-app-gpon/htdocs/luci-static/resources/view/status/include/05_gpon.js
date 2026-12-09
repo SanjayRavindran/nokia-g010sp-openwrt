@@ -4,6 +4,8 @@
 'require rpc';
 
 var callStatus = rpc.declare({ object: 'luci.gpon', method: 'status' });
+var callSystemInfo = rpc.declare({ object: 'system', method: 'info' });
+var callSystemBoard = rpc.declare({ object: 'system', method: 'board' });
 
 var PLOAM = {
 	O0: _('Inactive'), O1: _('Initial'), O2: _('Standby'), O3: _('Serial number'),
@@ -22,34 +24,53 @@ var BP_TYPES = {
 var _prev = null;
 var _base = null;
 var _latest = null;
+var _sysInfo = {};
+var _boardCache = null;
 var _frozenData = null;
+var _frozenSysInfo = null;
 var _frozenRates = null;
 var _pollSeq = 0;
 var _paused = false;
+var _showStockBlocks = false;
 var _filterText = '';
 
 var CSS_TEXT = [
-	'.gpon-ov-wrap{width:100%;max-width:100%;box-sizing:border-box;}',
-	'.gpon-ov-bar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding:10px 12px;border:1px solid rgba(128,128,128,0.28);border-radius:8px;background:rgba(128,128,128,0.05);margin-bottom:8px;}',
-	'.gpon-ov-bar-left,.gpon-ov-bar-right{display:flex;flex-wrap:wrap;align-items:center;gap:8px;}',
-	'.gpon-ov-tools{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding:6px 10px;border:1px solid rgba(128,128,128,0.2);border-radius:6px;background:rgba(128,128,128,0.03);margin-bottom:10px;}',
+	'.gpon-ov-wrap{width:100%;max-width:100%;box-sizing:border-box;-webkit-text-size-adjust:100%;}',
+	'.gpon-ov-bar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px;padding:8px 10px;border:1px solid rgba(128,128,128,0.28);border-radius:8px;background:rgba(128,128,128,0.05);margin-bottom:6px;}',
+	'.gpon-ov-bar-left,.gpon-ov-bar-right{display:flex;flex-wrap:wrap;align-items:center;gap:6px;}',
+	'.gpon-ov-tools{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px;padding:5px 8px;border:1px solid rgba(128,128,128,0.2);border-radius:6px;background:rgba(128,128,128,0.03);margin-bottom:8px;}',
 	'.gpon-ov-pills{display:flex;flex-wrap:wrap;gap:5px;align-items:center;}',
 	'.gpon-ov-pill{display:inline-block;padding:2px 8px;border-radius:12px;font-size:11px;font-weight:600;border:1px solid rgba(2,117,216,0.35);background:rgba(2,117,216,0.08);color:inherit;text-decoration:none;cursor:pointer;}',
 	'.gpon-ov-pill:hover{background:rgba(2,117,216,0.18);}',
 	'.gpon-ov-search{padding:4px 8px;font-size:12px;border:1px solid rgba(128,128,128,0.38);border-radius:4px;min-width:170px;background:transparent;color:inherit;}',
-	'.gpon-kpi-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:8px 0 12px 0;}',
-	'.gpon-kpi-card{border:1px solid rgba(128,128,128,0.28);border-radius:7px;padding:10px 12px;background:rgba(128,128,128,0.05);min-width:0;display:flex;flex-direction:column;gap:4px;}',
-	'.gpon-sec-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;}',
-	'.gpon-sec-box{margin:0;border:1px solid rgba(128,128,128,0.24);border-radius:7px;padding:8px 10px;background:rgba(128,128,128,0.02);min-width:0;}',
-	'.gpon-sec-box>summary{cursor:pointer;font-size:14px;font-weight:700;padding:4px 2px;list-style-position:inside;user-select:none;}',
+	'.gpon-host-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:6px 0 8px 0;}',
+	'.gpon-host-card{border:1px solid rgba(128,128,128,0.26);border-radius:7px;background:rgba(128,128,128,0.03);overflow:hidden;min-width:0;}',
+	'.gpon-host-tbl{width:100%;border-collapse:collapse;font-size:12px;table-layout:fixed;}',
+	'.gpon-host-tbl tr{border-bottom:1px solid rgba(128,128,128,0.16);}',
+	'.gpon-host-tbl tr:last-child{border-bottom:none;}',
+	'.gpon-host-tbl td{padding:5px 8px;vertical-align:middle;word-break:break-word;}',
+	'.gpon-host-lbl{width:88px;font-weight:700;font-size:11px;text-transform:uppercase;letter-spacing:0.03em;opacity:0.82;white-space:nowrap;}',
+	'.gpon-host-st{width:84px;text-align:right;white-space:nowrap;}',
+	'.gpon-mini-bar{height:4px;border-radius:2px;background:rgba(128,128,128,0.22);overflow:hidden;margin-top:3px;max-width:160px;}',
+	'.gpon-mini-bar>i{display:block;height:100%;border-radius:2px;}',
+	'.gpon-stock-hidden{display:none !important;}',
+	'.gpon-kpi-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:6px 0 10px 0;}',
+	'.gpon-kpi-card{border:1px solid rgba(128,128,128,0.28);border-radius:7px;padding:8px 10px;background:rgba(128,128,128,0.05);min-width:0;display:flex;flex-direction:column;gap:3px;}',
+	'.gpon-sec-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;}',
+	'.gpon-sec-box{margin:0;border:1px solid rgba(128,128,128,0.24);border-radius:7px;padding:6px 9px;background:rgba(128,128,128,0.02);min-width:0;}',
+	'.gpon-sec-box>summary{cursor:pointer;font-size:13.5px;font-weight:700;padding:3px 2px;list-style-position:inside;-webkit-user-select:none;user-select:none;}',
+	'.gpon-sec-box>summary::-webkit-details-marker{margin-right:5px;}',
 	'.gpon-tbl-wrap{width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch;}',
 	'.gpon-ov-hidden{display:none !important;}',
+	'#maincontent .cbi-section{margin-bottom:10px;}',
+	'#maincontent .table .td,#maincontent .table .th{padding:5px 7px;}',
 	'@media (min-width:1600px){.gpon-sec-grid{grid-template-columns:repeat(2,minmax(0,1fr));}.gpon-sec-wide{grid-column:1 / -1;}}',
 	'@media (max-width:1100px){.gpon-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr));}}',
+	'@media (max-width:1099px){.gpon-host-grid{grid-template-columns:minmax(0,1fr);}}',
 	'@media (max-width:639px){',
 	'  .gpon-kpi-grid{grid-template-columns:minmax(0,1fr);}',
 	'  .gpon-spec-tbl .table-titles{display:none;}',
-	'  .gpon-spec-tbl .tr{display:block;border-bottom:1px solid rgba(128,128,128,0.22);padding:6px 0;}',
+	'  .gpon-spec-tbl .tr{display:block;border-bottom:1px solid rgba(128,128,128,0.22);padding:5px 0;}',
 	'  .gpon-spec-tbl .td{display:block;width:100% !important;padding:2px 4px !important;border:none !important;}',
 	'  .gpon-ov-search{width:100%;}',
 	'}'
@@ -262,6 +283,65 @@ function kpiCard(label, mainNode, statusKind, statusLabel, safeRange, desc) {
 	]);
 }
 
+function miniBar(pct, kind) {
+	var w = pct == null ? 0 : Math.max(0, Math.min(100, Math.round(pct)));
+	var c = kind === 'crit' ? '#c9302c' : (kind === 'warn' ? '#d97706' : '#1e7e34');
+	return E('div', { 'class': 'gpon-mini-bar' }, [
+		E('i', { 'style': 'width:' + w + '%;background:' + c + ';' }, [''])
+	]);
+}
+
+function hostRow(label, bodyNodes, statusKind, statusLabel, filterExtra) {
+	var blob = rowTextBlob([label, statusLabel, filterExtra]);
+	return E('tr', { 'class': rowFilterClass(blob), 'data-filter': blob }, [
+		E('td', { 'class': 'gpon-host-lbl' }, [String(label)]),
+		E('td', {}, bodyNodes),
+		E('td', { 'class': 'gpon-host-st' }, [statusLabel ? badge(statusLabel, statusKind) : E('span', {}, [''])])
+	]);
+}
+
+var STOCK_BLOCK_TITLES = {
+	'system': true,
+	'memory': true,
+	'storage': true,
+	'port status': true,
+	'network': true,
+	'dhcp leases': true
+};
+
+function syncStockBlocks() {
+	try {
+		if (typeof document === 'undefined' || !document || typeof document.querySelectorAll !== 'function')
+			return;
+		var secs = document.querySelectorAll('#maincontent .cbi-section');
+		for (var i = 0; i < secs.length; i++) {
+			var sec = secs[i];
+			if (typeof sec.querySelector === 'function' && sec.querySelector('.gpon-ov-wrap'))
+				continue;
+			var h3 = typeof sec.querySelector === 'function' ? sec.querySelector('h3') : null;
+			if (!h3) continue;
+			var titleTxt = '';
+			if (h3.firstChild && h3.firstChild.nodeValue != null)
+				titleTxt = String(h3.firstChild.nodeValue).trim().toLowerCase();
+			else
+				titleTxt = String(h3.textContent || '').replace(/\s*(Hide|Show)\s*$/i, '').trim().toLowerCase();
+			if (!STOCK_BLOCK_TITLES[titleTxt])
+				continue;
+			if (_showStockBlocks) {
+				if (sec.classList) sec.classList.remove('gpon-stock-hidden');
+				var showBtn = sec.querySelector('[data-indicator="poll-status"]');
+				if (showBtn && String(showBtn.textContent || '').trim().toLowerCase() === 'show' && typeof showBtn.click === 'function')
+					showBtn.click();
+			} else {
+				if (sec.classList) sec.classList.add('gpon-stock-hidden');
+				var hideBtn = sec.querySelector('[data-indicator="poll-status"]');
+				if (hideBtn && String(hideBtn.textContent || '').trim().toLowerCase() === 'hide' && typeof hideBtn.click === 'function')
+					hideBtn.click();
+			}
+		}
+	} catch (e) {}
+}
+
 function computeRates(prev, cur) {
 	var r = { valid: false, dt_s: 0, lan_rx_bps: null, lan_tx_bps: null, lan_rx_pps: null, lan_tx_pps: null, gems: {} };
 	if (!prev || !cur || cur.timestamp_ms == null || prev.timestamp_ms == null)
@@ -371,14 +451,17 @@ function setAllDetails(root, openState) {
 	}
 }
 
-function buildView(d, prev, base, rates, callbacks) {
+function buildView(d, sysInfo, board, prev, base, rates, callbacks) {
 	d = d || {};
+	sysInfo = sysInfo || {};
+	board = board || {};
 	rates = rates || { valid: false, gems: {} };
 	callbacks = callbacks || {};
 	ensureStyles();
 
 	var nodes = [];
 	var om = d.omcid || {};
+	var ho = d.host_overview || {};
 	var g = d.gtc || null;
 	var lan = d.lan || null;
 	var sddm = d.sfp_ddm || null;
@@ -401,31 +484,38 @@ function buildView(d, prev, base, rates, callbacks) {
 
 	/* Build error matrix first so Top Executive KPIs summarize exact live health */
 	var errDefs = [
-		['GTC BIP-8 Errors (FEC/Line)', function(x) { return x.gtc ? x.gtc.bip_errors : null; }, 5, 25, '0/min new (steady)', 'Optical bit-interleaved parity errors per 125 us GPON frame. Non-zero boot count from O1->O5 ranging is normal; active growth indicates fiber attenuation or dirty SC/APC ferrule.'],
-		['HEC Uncorrectable Cells', function(x) { return x.gtc ? x.gtc.hec_uncorr : null; }, 1, 5, '0/min new', 'GEM header errors beyond 2-bit correction. Each drops one GEM frame cleanly into RX GEM Dropped.'],
-		['HEC Correctable Cells', function(x) { return x.gtc ? x.gtc.hec_corr : null; }, 10, 100, '0/min new', 'Single-bit GEM header errors corrected automatically in GTC silicon without packet loss.'],
-		['BWMap Uncorrectable / Corr', function(x) { return x.gtc ? ((x.gtc.bwmap_uncorr || 0) + (x.gtc.bwmap_corr || 0)) : null; }, 1, 5, '0/min new', 'Upstream OLT bandwidth-map grant decode errors. Active increments can miss TX slots.'],
-		['FEC Words Uncorrectable', function(x) { return x.gtc ? x.gtc.fec_words_uncorr : null; }, 1, 3, '0', 'RS(255,239) FEC blocks with uncorrectable errors (when OLT enables DS FEC).'],
-		['GTC RX GEM Frames Dropped', function(x) { return x.gtc ? x.gtc.rx_gem_dropped : null; }, 1, 5, '0/min new', 'Downstream GEM frames discarded at GTC parser before reaching GPE.'],
-		['OMCI GTC / Driver Drops', function(x) { return (x.gtc || x.driver_health) ? ((x.gtc ? (x.gtc.omci_drop || 0) : 0) + (x.driver_health ? (x.driver_health.omci_ds_drop || 0) : 0)) : null; }, 1, 2, '0', 'Dropped OMCI management frames between OLT, GTC, and omcid-libre.'],
-		['DBA Allocations Lost', function(x) { return x.gtc ? x.gtc.allocations_lost : null; }, 1, 3, '0', 'Missed T-CONT DBA upstream transmission grants.'],
-		['UNI LAN RX FCS + MAC Errors', function(x) { return x.lan ? ((x.lan.rx_fcs_err || 0) + (x.lan.rx_mac_err || 0)) : null; }, 1, 2, '0', 'Ethernet CRC/FCS or MAC framing errors on 2.5G SGMII media-converter link.'],
-		['UNI LAN Ovr/Und/Ovf + TX Drop', function(x) { return x.lan ? ((x.lan.rx_oversize || 0) + (x.lan.rx_undersize || 0) + (x.lan.rx_overflow || 0) + (x.lan.tx_drop || 0) + (x.lan.tx_mac_err || 0)) : null; }, 1, 2, '0', 'EIM/UNI MTU violations, FIFO overflows, or host TX drops on port 3.'],
-		['lct0 CPU Netdev Errors', function(x) { return x.lct0 ? ((x.lct0.rx_errors || 0) + (x.lct0.tx_errors || 0)) : null; }, 1, 2, '0', 'Linux management interface packet errors.'],
-		['ONU & Optic NFC FIFO Lost', function(x) { return x.driver_health ? ((x.driver_health.nfc_fifo_lost || 0) + (x.driver_health.optic_fifo_lost || 0)) : null; }, 1, 2, '0', 'Dropped kernel driver notification events (PLOAM/OMCI/Optic IRQs).']
+		['GTC BIP-8 Errors (FEC/Line)', function(x) { return x.gtc ? x.gtc.bip_errors : null; }, 5, 25, '0/min new (steady)', 'Optical bit-interleaved parity errors per 125 us GPON frame. Non-zero boot count from O1->O5 ranging is normal; active growth indicates fiber attenuation or dirty SC/APC ferrule.', 'line'],
+		['HEC Uncorrectable Cells', function(x) { return x.gtc ? x.gtc.hec_uncorr : null; }, 1, 5, '0/min new', 'GEM header errors beyond 2-bit correction. Each drops one GEM frame cleanly into RX GEM Dropped.', 'dup'],
+		['HEC Correctable Cells', function(x) { return x.gtc ? x.gtc.hec_corr : null; }, 10, 100, '0/min new', 'Single-bit GEM header errors corrected automatically in GTC silicon without packet loss.', 'corr'],
+		['BWMap Uncorrectable / Corr', function(x) { return x.gtc ? ((x.gtc.bwmap_uncorr || 0) + (x.gtc.bwmap_corr || 0)) : null; }, 1, 5, '0/min new', 'Upstream OLT bandwidth-map grant decode errors. Active increments can miss TX slots.', 'loss'],
+		['FEC Words Uncorrectable', function(x) { return x.gtc ? x.gtc.fec_words_uncorr : null; }, 1, 3, '0', 'RS(255,239) FEC blocks with uncorrectable errors (when OLT enables DS FEC).', 'loss'],
+		['GTC RX GEM Frames Dropped', function(x) { return x.gtc ? x.gtc.rx_gem_dropped : null; }, 1, 5, '0/min new', 'Downstream GEM frames discarded at GTC parser before reaching GPE.', 'loss'],
+		['OMCI GTC / Driver Drops', function(x) { return (x.gtc || x.driver_health) ? ((x.gtc ? (x.gtc.omci_drop || 0) : 0) + (x.driver_health ? (x.driver_health.omci_ds_drop || 0) : 0)) : null; }, 1, 2, '0', 'Dropped OMCI management frames between OLT, GTC, and omcid-libre.', 'loss'],
+		['DBA Allocations Lost', function(x) { return x.gtc ? x.gtc.allocations_lost : null; }, 1, 3, '0', 'Missed T-CONT DBA upstream transmission grants.', 'loss'],
+		['UNI LAN RX FCS + MAC Errors', function(x) { return x.lan ? ((x.lan.rx_fcs_err || 0) + (x.lan.rx_mac_err || 0)) : null; }, 1, 2, '0', 'Ethernet CRC/FCS or MAC framing errors on 2.5G SGMII media-converter link.', 'loss'],
+		['UNI LAN Ovr/Und/Ovf + TX Drop', function(x) { return x.lan ? ((x.lan.rx_oversize || 0) + (x.lan.rx_undersize || 0) + (x.lan.rx_overflow || 0) + (x.lan.tx_drop || 0) + (x.lan.tx_mac_err || 0)) : null; }, 1, 2, '0', 'EIM/UNI MTU violations, FIFO overflows, or host TX drops on port 3.', 'loss'],
+		['lct0 CPU Netdev Errors', function(x) { return x.lct0 ? ((x.lct0.rx_errors || 0) + (x.lct0.tx_errors || 0)) : null; }, 1, 2, '0', 'Linux management interface packet errors.', 'loss'],
+		['ONU & Optic NFC FIFO Lost', function(x) { return x.driver_health ? ((x.driver_health.nfc_fifo_lost || 0) + (x.driver_health.optic_fifo_lost || 0)) : null; }, 1, 2, '0', 'Dropped kernel driver notification events (PLOAM/OMCI/Optic IRQs).', 'loss']
 	];
 	var errRows = [];
-	var livePollErrs = 0, baseErrs = 0, bootErrs = 0;
+	var lossPoll = 0, lossBase = 0, lossBoot = 0;
+	var bipPoll = 0, bipBase = 0;
 	errDefs.forEach(function(def) {
 		var er = errRow(def[0], def[1], d, prev, base, def[2], def[3], def[4], def[5]);
 		errRows.push(er.tr);
-		livePollErrs += er.dPoll;
-		baseErrs += er.dBase;
-		if (er.cv != null) bootErrs += er.cv;
+		var cat = def[6];
+		if (cat === 'loss') {
+			lossPoll += er.dPoll;
+			lossBase += er.dBase;
+			if (er.cv != null) lossBoot += er.cv;
+		} else if (cat === 'line') {
+			bipPoll += er.dPoll;
+			bipBase += er.dBase;
+		}
 	});
 
 	/* Top Executive Status Bar + Client-Side Controls */
-	var overallKind = (d.ploam === 'O5' && !d.loss_of_signal && !d.loss_of_lock && d.tx_lockout === false && livePollErrs === 0 && (!mon || mon.health === 'ok')) ? 'safe' : 'warn';
+	var overallKind = (d.ploam === 'O5' && !d.loss_of_signal && !d.loss_of_lock && d.tx_lockout === false && lossPoll === 0 && bipPoll < 5 && (!mon || mon.health === 'ok')) ? 'safe' : 'warn';
 	if (d.tx_lockout || d.loss_of_signal || (mon && mon.health === 'critical')) overallKind = 'crit';
 	var overallLabel = overallKind === 'safe' ? _('HEALTHY (O5 + SAFE)') : (overallKind === 'crit' ? _('ATTENTION REQUIRED') : _('DEGRADED / CHECK'));
 
@@ -444,7 +534,7 @@ function buildView(d, prev, base, rates, callbacks) {
 		});
 	}
 
-	var rootWrap = E('div', { 'class': 'gpon-ov-wrap' }, nodes);
+	var rootWrap = null;
 
 	var searchInput = E('input', {
 		'type': 'search',
@@ -460,11 +550,19 @@ function buildView(d, prev, base, rates, callbacks) {
 
 	var expandBtn = E('button', { 'class': 'cbi-button' }, [_('Expand All')]);
 	var collapseBtn = E('button', { 'class': 'cbi-button' }, [_('Collapse All')]);
+	var stockBtn = E('button', { 'class': 'cbi-button' }, [_showStockBlocks ? _('Hide Stock Blocks') : _('Stock Blocks')]);
 	if (typeof expandBtn.addEventListener === 'function') {
 		expandBtn.addEventListener('click', function() { setAllDetails(rootWrap, true); });
 	}
 	if (typeof collapseBtn.addEventListener === 'function') {
 		collapseBtn.addEventListener('click', function() { setAllDetails(rootWrap, false); });
+	}
+	if (typeof stockBtn.addEventListener === 'function') {
+		stockBtn.addEventListener('click', function() {
+			_showStockBlocks = !_showStockBlocks;
+			stockBtn.textContent = _showStockBlocks ? _('Hide Stock Blocks') : _('Stock Blocks');
+			syncStockBlocks();
+		});
 	}
 
 	var swdlActive = (om.swdl_policy === 'stage_ack' && om.swdl_remote);
@@ -483,7 +581,7 @@ function buildView(d, prev, base, rates, callbacks) {
 		]),
 		E('div', { 'class': 'gpon-ov-bar-right' }, [
 			E('span', { 'style': 'font-size:12px;opacity:0.8;' }, [
-				String(_('Baseline err: ') + baseErrs + ' (+' + livePollErrs + ' last)')
+				String(_('Loss: ') + lossBase + ' (+' + lossPoll + ') | BIP: +' + bipPoll)
 			]),
 			resetBtn,
 			pauseBtn
@@ -517,9 +615,101 @@ function buildView(d, prev, base, rates, callbacks) {
 			pill('sec-dataplane', _('5. Bridge & GEMs'))
 		]),
 		E('div', { 'style': 'display:flex;flex-wrap:wrap;gap:6px;align-items:center;' }, [
-			searchInput, expandBtn, collapseBtn
+			searchInput, expandBtn, collapseBtn, stockBtn
 		])
 	]));
+
+	/* Compact 6-Row Host & Port Summary Grid (replaces tall sparse stock System/Memory/Storage/Port/Network/DHCP blocks) */
+	var sgUp = d.sgmii_carrier === true || (lan && lan.link && lan.link !== 'Down' && lan.link !== 'Off');
+	var sgMain = (lan && lan.link) ? (lan.link + ' ' + (lan.duplex || '')) : (d.sgmii_carrier ? _('Up') : _('Down'));
+	var mtuVal = (hw && hw.max_frame_size != null) ? hw.max_frame_size : null;
+	var uniRateStr = rates.valid && rates.lan_rx_bps != null ?
+		('DS ▼ ' + fmtRateBps(rates.lan_tx_bps) + ' | US ▲ ' + fmtRateBps(rates.lan_rx_bps)) :
+		(lan && lan.tx_bytes != null ? ('DS ▼ ' + fmtBytes(lan.tx_bytes) + ' | US ▲ ' + fmtBytes(lan.rx_bytes)) : _('Waiting'));
+	var fcsErr = lan ? (lan.rx_fcs_err || 0) : 0;
+	var lanDrop = lan ? (lan.tx_drop || 0) : 0;
+	var uniDesc = (lan && lan.port != null ? ('UNI ' + lan.port + ' | ') : '') +
+		(lan && lan.rx_frames != null ?
+			('Frames: ' + lan.rx_frames + '/' + lan.tx_frames +
+			 (rates.valid && rates.lan_rx_pps != null ? ' (' + rates.lan_rx_pps.toFixed(0) + '/' + rates.lan_tx_pps.toFixed(0) + ' pps)' : '') +
+			 ' | FCS/Drop: ' + fcsErr + '/' + lanDrop) :
+			'SGMII host traffic.');
+	var vlansList = Array.isArray(d.vlans) && d.vlans.length ? d.vlans.join(', ') : _('None');
+
+	var hostName = board.hostname || si.hostname || 'G-010S-P';
+	var modelStr = board.model || si.model || 'Nokia G-010S-P';
+	var socStr = board.system || si.target || 'lantiq/falcon';
+	var relStr = (board.release && board.release.description) ? board.release.description : (si.release || 'OpenWrt 25.12.6');
+	var kernStr = board.kernel || si.kernel || '';
+	var upS = sysInfo.uptime != null ? sysInfo.uptime : (sys ? sys.uptime_s : null);
+	var load1 = (Array.isArray(sysInfo.load) && sysInfo.load.length >= 3) ? (sysInfo.load[0] / 65536.0) : (sys ? sys.load1 : null);
+	var loadStr = (Array.isArray(sysInfo.load) && sysInfo.load.length >= 3) ?
+		sysInfo.load.slice(0, 3).map(function(v) { return (v / 65536.0).toFixed(2); }).join(' / ') :
+		(sys ? (sys.load1.toFixed(2) + ' / ' + sys.load5.toFixed(2) + ' / ' + sys.load15.toFixed(2)) : '-');
+	var sysSummary = hostName + ' (' + socStr + ') | ' + relStr + (kernStr ? (' / ' + kernStr) : '') +
+		' | Up ' + (upS != null ? fmtDuration(upS) : '-') + ' | Load ' + loadStr;
+	var sysKind = (load1 != null && load1 >= 2.0) ? 'warn' : 'safe';
+
+	var memObj = sysInfo.memory || null;
+	var mTot = memObj && memObj.total ? memObj.total : (sys && sys.mem_total_kb ? sys.mem_total_kb * 1024 : null);
+	var mAvail = memObj ? (memObj.available != null ? memObj.available : memObj.free) : (sys ? (sys.mem_avail_kb || sys.mem_free_kb || 0) * 1024 : null);
+	var mUsed = (mTot != null && mAvail != null) ? (mTot - mAvail) : null;
+	var memPct = (mTot && mUsed != null) ? Math.round((mUsed * 100) / mTot) : null;
+	var mCache = memObj && memObj.cached != null ? memObj.cached : null;
+	var mBuf = memObj && memObj.buffered != null ? memObj.buffered : null;
+	var memSummary = mTot != null ?
+		(fmtBytes(mUsed) + ' / ' + fmtBytes(mTot) + ' used | Avail ' + fmtBytes(mAvail) +
+		 (mCache != null ? (' | Cache ' + fmtBytes(mCache)) : '') +
+		 (mBuf != null ? (' | Buf ' + fmtBytes(mBuf)) : '')) :
+		'N/A';
+	var memKind = memPct == null ? 'muted' : (memPct >= 90 ? 'crit' : (memPct >= 80 ? 'warn' : 'safe'));
+
+	var rtFs = sysInfo.root || null;
+	var tmpFs = sysInfo.tmp || null;
+	var stUsedPct = (rtFs && rtFs.total) ? Math.round((rtFs.used * 100) / rtFs.total) : null;
+	var stKind = stUsedPct == null ? 'muted' : (stUsedPct >= 90 ? 'crit' : (stUsedPct >= 80 ? 'warn' : 'safe'));
+	var stFreeK = rtFs ? (rtFs.avail != null ? rtFs.avail : rtFs.free) : null;
+	var stSummary = rtFs && rtFs.total ?
+		('/overlay ' + fmtBytes(rtFs.used * 1024) + ' / ' + fmtBytes(rtFs.total * 1024) + ' (' + fmtBytes(stFreeK * 1024) + ' free)' +
+		 (tmpFs && tmpFs.total ? (' | /tmp ' + fmtBytes(tmpFs.used * 1024) + ' / ' + fmtBytes(tmpFs.total * 1024)) : '')) :
+		'mtd5 JFFS2 overlay active';
+
+	var portSummary = 'lct0 (UNI ' + (lan ? lan.port : 3) + '): ' + sgMain +
+		(lan && lan.mode ? (' (' + lan.mode + ')') : '') +
+		(mtuVal ? (' MTU ' + mtuVal) : '') + ' | ' + uniRateStr +
+		' | ' + (lan && lan.rx_frames != null ? ('F:' + lan.rx_frames + '/' + lan.tx_frames + ' FCS/Drop:' + fcsErr + '/' + lanDrop) : '');
+
+	var ctStr = (ho.conntrack_count != null && ho.conntrack_max != null) ? (ho.conntrack_count + ' / ' + ho.conntrack_max) : '-';
+	var netSummary = 'lan (lct0): ' + (d.lct0_ip || '-') +
+		(ho.lan_gw ? (' | GW ' + ho.lan_gw) : '') +
+		(ho.lan_dns ? (' | DNS ' + ho.lan_dns) : '') +
+		' | MAC ' + (d.lct0_mac || '-') +
+		' | VLANs: ' + vlansList +
+		' | Conntrack: ' + ctStr;
+	var netOk = !!(d.lct0_ip && d.sgmii_carrier);
+
+	var dhcpIgn = ho.dhcp_ignore === true;
+	var leaseCnt = ho.dhcp_leases_count != null ? ho.dhcp_leases_count : 0;
+	var leaseList = Array.isArray(ho.dhcp_leases) && ho.dhcp_leases.length ?
+		(' | ' + ho.dhcp_leases.slice(0, 3).map(function(l) { return (l.host ? l.host + '@' : '') + l.ip; }).join(', ') + (leaseCnt > 3 ? ', ...' : '')) : '';
+	var dhcpSummary = (dhcpIgn ? 'DHCPv4/v6 Disabled (ONT Bridge)' : 'DHCPv4 Active') +
+		' | Active leases: ' + leaseCnt + leaseList;
+
+	var hostLeft = E('div', { 'class': 'gpon-host-card' }, [
+		E('table', { 'class': 'gpon-host-tbl' }, [
+			hostRow(_('System'), [E('span', {}, [String(sysSummary)])], sysKind, sysKind === 'safe' ? 'HEALTHY' : 'HIGH LOAD', modelStr + ' ' + socStr + ' ' + hostName),
+			hostRow(_('Memory'), [E('span', {}, [String(memSummary)]), miniBar(memPct, memKind)], memKind, memPct != null ? (memPct + '% USED') : 'N/A', memSummary),
+			hostRow(_('Storage'), [E('span', {}, [String(stSummary)]), miniBar(stUsedPct, stKind)], stKind, stUsedPct != null ? (stUsedPct + '% USED') : 'OK', stSummary)
+		])
+	]);
+	var hostRight = E('div', { 'class': 'gpon-host-card' }, [
+		E('table', { 'class': 'gpon-host-tbl' }, [
+			hostRow(_('Port Status'), [E('span', {}, [String(portSummary)])], sgUp ? 'safe' : 'crit', sgUp ? '2500M UP' : 'DOWN', portSummary),
+			hostRow(_('Network'), [E('span', {}, [String(netSummary)])], netOk ? 'safe' : 'warn', netOk ? 'UP' : 'CHECK', netSummary),
+			hostRow(_('DHCP Leases'), [E('span', {}, [String(dhcpSummary)])], dhcpIgn ? 'info' : 'safe', dhcpIgn ? ('OFF (' + leaseCnt + ')') : (leaseCnt + ' ACTIVE'), dhcpSummary)
+		])
+	]);
+	nodes.push(E('div', { 'class': 'gpon-host-grid' }, [hostLeft, hostRight]));
 
 	/* 8 Crucial Priority KPI Cards Above the Fold */
 	var rxDbm = dbmNum(d.rx_mw);
@@ -530,29 +720,18 @@ function buildView(d, prev, base, rates, callbacks) {
 	var rxDesc = 'Bias ' + (d.bias_ma != null ? d.bias_ma.toFixed(2) : '-') + ' mA | ' +
 		(d.die_temp_c != null ? ('SoC ' + d.die_temp_c.toFixed(1) + '°C / BOSA ' + (d.bosa_temp_c != null ? d.bosa_temp_c.toFixed(1) : '-') + '°C') : 'Thermals N/A');
 
-	var sgUp = d.sgmii_carrier === true || (lan && lan.link && lan.link !== 'Down' && lan.link !== 'Off');
-	var sgMain = (lan && lan.link) ? (lan.link + ' ' + (lan.duplex || '')) : (d.sgmii_carrier ? _('Up') : _('Down'));
-	var mtuVal = (hw && hw.max_frame_size != null) ? hw.max_frame_size : null;
-
-	var uniRateStr = rates.valid && rates.lan_rx_bps != null ?
-		('DS ▼ ' + fmtRateBps(rates.lan_tx_bps) + ' | US ▲ ' + fmtRateBps(rates.lan_rx_bps)) :
-		(lan && lan.tx_bytes != null ? ('DS ▼ ' + fmtBytes(lan.tx_bytes) + ' | US ▲ ' + fmtBytes(lan.rx_bytes)) : _('Waiting'));
-	var uniDesc = lan && lan.rx_frames != null ?
-		('Frames: ' + lan.rx_frames + '/' + lan.tx_frames + (rates.valid && rates.lan_rx_pps != null ? ' (' + rates.lan_rx_pps.toFixed(0) + '/' + rates.lan_tx_pps.toFixed(0) + ' pps)' : '')) : 'SGMII host traffic.';
-
 	var tKind = (d.temp_alarm_red ? 'crit' : (d.temp_alarm_yellow || (d.die_temp_c != null && d.die_temp_c >= 80)) ? 'warn' : 'safe');
 	var tMain = d.die_temp_c == null ? _('N/A') :
 		d.die_temp_c.toFixed(1) + ' °C SoC' + (d.bosa_temp_c != null ? ' / ' + d.bosa_temp_c.toFixed(1) + ' °C BOSA' : '');
 
-	var errKpiKind = livePollErrs > 0 ? 'warn' : (baseErrs > 10 ? 'warn' : 'safe');
-	var errKpiLabel = livePollErrs > 0 ? ('+' + livePollErrs + ' NEW') : (bootErrs > 0 ? 'STEADY' : 'CLEAN');
+	var errKpiKind = lossPoll > 0 ? 'crit' : ((bipPoll >= 5 || lossBase > 0) ? 'warn' : 'safe');
+	var errKpiLabel = lossPoll > 0 ? ('+' + lossPoll + ' LOSS') : (bipPoll >= 5 ? ('BIP +' + bipPoll) : (lossBoot > 0 ? 'STEADY' : 'CLEAN'));
 
 	var fsqmPct = (hw && hw.fsqm_llt_max) ? Math.round((hw.fsqm_free * 100.0) / hw.fsqm_llt_max) : null;
 	var fsqmKind = fsqmPct == null ? 'muted' : (fsqmPct >= 20 ? 'safe' : (fsqmPct >= 10 ? 'warn' : 'crit'));
 
-	var vlansList = Array.isArray(d.vlans) && d.vlans.length ? d.vlans.join(', ') : _('None');
 	var memUsedKb = sys && sys.mem_total_kb ? (sys.mem_total_kb - (sys.mem_avail_kb || sys.mem_free_kb || 0)) : null;
-	var memPct = (sys && sys.mem_total_kb && memUsedKb != null) ? Math.round((memUsedKb * 100) / sys.mem_total_kb) : null;
+	var kpiMemPct = (sys && sys.mem_total_kb && memUsedKb != null) ? Math.round((memUsedKb * 100) / sys.mem_total_kb) : memPct;
 
 	nodes.push(E('div', { 'class': 'gpon-kpi-grid' }, [
 		kpiCard(_('1. Link Status (PON & OLT)'),
@@ -576,13 +755,13 @@ function buildView(d, prev, base, rates, callbacks) {
 			(d.pe_fw_version === '9.90.6.1' && fsqmKind === 'safe') ? 'safe' : 'info',
 			d.pe_fw_version ? ('PE v' + d.pe_fw_version) : 'PE ?',
 			'PE v9.90.6.1, FSQM > 15%, Load < 2',
-			(si.model || 'Nokia G-010S-P') + ' | FSQM ' + (fsqmPct != null ? fsqmPct + '% free' : '-') + ' | RAM ' + (memPct != null ? memPct + '%' : '-') + ' | Up ' + (sys ? fmtDuration(sys.uptime_s) : '-')),
+			(si.model || 'Nokia G-010S-P') + ' | FSQM ' + (fsqmPct != null ? fsqmPct + '% free' : '-') + ' | RAM ' + (kpiMemPct != null ? kpiMemPct + '%' : '-') + ' | Up ' + (sys ? fmtDuration(sys.uptime_s) : '-')),
 		kpiCard(_('6. Live Errors & Watchdog'),
-			'New: +' + livePollErrs + ' | Reset: ' + baseErrs + ' | Boot: ' + bootErrs,
+			'Loss: +' + lossPoll + ' | Base: ' + lossBase + ' | Boot: ' + lossBoot,
 			(errKpiKind === 'safe' && (!mon || mon.health === 'ok')) ? 'safe' : errKpiKind,
 			mon ? (String(mon.health).toUpperCase() + ' / ' + errKpiLabel) : errKpiLabel,
-			'0 new errs, monit=OK, 0 faults',
-			'Watchdog polls: ' + (mon ? mon.polls : 0) + ' | Faults: ' + (mon && Array.isArray(mon.faults) ? mon.faults.length : 0) + ' | BOSA 6x: ' + (bhw && !bhw.rx_overload && !bhw.bias_overload && !bhw.mod_overload && !bhw.laser_overload ? 'CLEAR' : 'CHECK')),
+			'0 loss, monit=OK, 0 faults',
+			'BIP \u0394: +' + bipPoll + ' | Watchdog: ' + (mon ? mon.polls : 0) + ' | Faults: ' + (mon && Array.isArray(mon.faults) ? mon.faults.length : 0) + ' | BOSA 6x: ' + (bhw && !bhw.rx_overload && !bhw.bias_overload && !bhw.mod_overload && !bhw.laser_overload ? 'CLEAR' : 'CHECK')),
 		kpiCard(_('7. OMCI Policy & SWDL Capture'),
 			(om.mib_profile || 'veip').toUpperCase() + ' (' + (om.me_count != null ? om.me_count : '-') + ' MEs) | SWDL: ' + (om.swdl_policy || 'reject') + (om.swdl_remote ? (' -> ' + om.swdl_remote) : ''),
 			swdlActive ? 'safe' : 'info',
@@ -645,8 +824,8 @@ function buildView(d, prev, base, rates, callbacks) {
 		specRow(_('OMCI Policy & LCT Capture'),
 			om.swdl_policy != null ? ('SWDL: ' + om.swdl_policy + (om.swdl_remote ? (' -> ' + om.swdl_remote) : ' (local only)') + ' | Captured: ' + (om.swdl_count != null ? om.swdl_count : 0) + (om.swdl_last_bytes ? (' (last ' + fmtBytes(om.swdl_last_bytes) + ', CRC ' + (om.swdl_last_crc_ok ? 'OK' : 'FAIL') + ')') : '') + ' | LCT capture: ' + (om.lct_capture_state || '-') + (om.sip_server ? ' | SIP host: ' + om.sip_server : '')) : null,
 			swdlActive ? 'safe' : 'info', swdlActive ? 'STAGE_ACK + STREAM' : (om.swdl_policy || '-').toUpperCase(), 'SWDL=stage_ack -> Router, Capture=applied', 'Streams OLT SWDL payloads & OMCI config mutations off-device (flash never touched); LCT mgmt capture keeps the local management interface reachable.'),
-		specRow(_('UNI Classes (UC / MC / BC) & Sizes'),
-			lan && lan.rx_buckets ? ('UC/MC/BC: ' + lan.rx_uc + '/' + lan.rx_mc + '/' + lan.rx_bc + ' | ' + ['64B', '65-127B', '128-255B', '256-511B', '512-1023B', '1024-1518B', '1519+B'].map(function(lbl, idx) { return lbl + ':' + lan.rx_buckets[idx] + '/' + lan.tx_buckets[idx]; }).join(' ')) : null,
+		specRow(_('UNI Frame Size Histogram (US / DS)'),
+			lan && lan.rx_buckets ? ['64B', '65-127B', '128-255B', '256-511B', '512-1023B', '1024-1518B', '1519+B'].map(function(lbl, idx) { return lbl + ':' + lan.rx_buckets[idx] + '/' + lan.tx_buckets[idx]; }).join(' ') : null,
 			'info', 'HISTOGRAM', 'Frame distribution', 'Ethernet frame size histogram (US/DS) on SGMII port 3.'),
 		specRow(_('Watchdog, IGMP Snooping & SyncE'),
 			'monit: ' + monText + ' | igmp: ' + igmpText + (d.synce_proc ? (' | synce: ' + d.synce_proc) : ''),
@@ -865,30 +1044,47 @@ function buildView(d, prev, base, rates, callbacks) {
 		dpBody, true));
 
 	nodes.push(E('div', { 'class': 'gpon-sec-grid' }, secGridChildren));
+	rootWrap = E('div', { 'class': 'gpon-ov-wrap' }, nodes);
 	return rootWrap;
 }
 
 return baseclass.extend({
 	title: _('GPON ONT, Optical & Microcode Telemetry'),
 	load: function() {
-		return L.resolveDefault(callStatus(), {});
+		return Promise.all([
+			L.resolveDefault(callStatus(), {}),
+			L.resolveDefault(callSystemInfo(), {}),
+			_boardCache ? Promise.resolve(_boardCache) : L.resolveDefault(callSystemBoard(), {})
+		]);
 	},
-	render: function(d) {
+	render: function(res) {
 		_pollSeq++;
-		d = d || {};
+		var d, sysInfo = {}, board = {};
+		if (Array.isArray(res)) {
+			d = res[0] || {};
+			sysInfo = res[1] || {};
+			board = res[2] || {};
+			if (board && (board.hostname || board.model || board.kernel))
+				_boardCache = board;
+		} else {
+			d = res || {};
+		}
 		if (!_paused || !_frozenData) {
 			_latest = d;
+			_sysInfo = sysInfo;
 			if (!_base && (d.onu_dev || d.gtc || d.lan))
 				_base = d;
 			_frozenRates = computeRates(_prev, d);
 			_frozenData = d;
+			_frozenSysInfo = sysInfo;
 			_prev = d;
 		}
 		var box = E('div', {}, []);
 		function draw() {
 			var curD = _paused ? _frozenData : _latest;
+			var curS = _paused ? (_frozenSysInfo || {}) : _sysInfo;
 			var curR = _frozenRates || { valid: false, gems: {} };
-			var tree = buildView(curD, _prev, _base, curR, {
+			var tree = buildView(curD, curS, _boardCache || board, _prev, _base, curR, {
 				onResetBaseline: function() {
 					_base = curD;
 					draw();
@@ -896,12 +1092,15 @@ return baseclass.extend({
 			});
 			while (box.firstChild) box.removeChild(box.firstChild);
 			box.appendChild(tree);
+			syncStockBlocks();
 		}
 		if (typeof box.appendChild === 'function') {
 			draw();
+			if (typeof setTimeout === 'function')
+				setTimeout(syncStockBlocks, 80);
 		} else {
 			/* Test stub fallback where DOM nodes expose .kids instead of appendChild */
-			box.kids = [buildView(_frozenData, _prev, _base, _frozenRates, {})];
+			box.kids = [buildView(_frozenData, _frozenSysInfo, _boardCache || board, _prev, _base, _frozenRates, {})];
 		}
 		return box;
 	}

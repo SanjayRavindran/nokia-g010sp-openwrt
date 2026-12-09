@@ -460,7 +460,7 @@ enum optic_errorcode optic_ll_int_poll ( struct optic_interrupts *irq )
 */
 	if (irq->rx_lock_lost == true && irq->signal_lost == false) {
 		bool lol = true;
-		if (optic_ll_rx_lol_get(&lol) == OPTIC_STATUS_OK)
+		if (optic_ll_rx_bosa_lol_get(&lol) == OPTIC_STATUS_OK)
 			irq->rx_lock_lost = lol;
 	}
 	if (irq->rx_lock_lost == false) {

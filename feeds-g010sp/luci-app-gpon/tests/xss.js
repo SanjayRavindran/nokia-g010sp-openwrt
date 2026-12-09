@@ -12,7 +12,7 @@ function E(tag, a, b) {
 		if (kids && typeof kids === 'object') kids = [kids];
 		else throw new Error('bare child (innerHTML sink) in <' + tag + '>: ' + String(kids).slice(0, 60));
 	}
-	return mk(tag, attrs, kids);
+	return mk(tag, attrs, kids.slice());
 }
 function load(relPath) {
 	var path = relPath.indexOf('/') >= 0 ? (dir + '/' + relPath) : (dir + '/' + relPath + '.js');
@@ -71,7 +71,7 @@ check('diagnostics', load('diagnostics'), { omcid: { k: EVIL }, optic_status: EV
 		if (Array.isArray(a) || typeof a === 'string' || (a && a.nodeType === 1 && b === undefined)) { attrs = {}; kids = a; }
 		if (kids === undefined) kids = [];
 		if (!Array.isArray(kids)) kids = [kids];
-		return { nodeType: 1, tagName: String(tag).toUpperCase(), attrs: attrs, kids: kids,
+		return { nodeType: 1, tagName: String(tag).toUpperCase(), attrs: attrs, kids: kids.slice(),
 			addEventListener: function() {}, toString: function() { return '[object HTMLSpanElement]'; } };
 	}
 	var stubs = { rpc: { declare: function() { return function() { return Promise.resolve({}); }; } }, baseclass: baseclass };
@@ -86,7 +86,25 @@ check('diagnostics', load('diagnostics'), { omcid: { k: EVIL }, optic_status: EV
 	walk(tree, out);
 	if (out.some(function(s) { return s.indexOf('[object ') >= 0; }))
 		throw new Error('05_gpon DOM check: serialized DOM node to [object ...]');
+	if (out.length <= 40)
+		throw new Error('05_gpon DOM check: rendered tree unexpectedly small (' + out.length + ' text nodes)');
+	var outArr = [];
+	var treeArr = v.render([
+		{ error: EVIL, ploam: 'O5', onu_id: 9, rx_mw: 0.015, tx_mw: 1.04, tx_lockout: false, sgmii_carrier: true,
+			onu_dev: true, optic_dev: true, lct0_ip: '192.168.250.2/24', lct0_mac: '02:00:00:00:00:02', vlans: [100, 660],
+			lan: { link: '2500M', duplex: 'Full', mode: 'SGMII 2.5G (HSGMII)', port: 3, rx_frames: 10, tx_frames: 20, rx_bytes: 1000, tx_bytes: 2000 },
+			host_overview: { conntrack_count: 12, conntrack_max: 7168, lan_gw: EVIL, lan_dns: '192.168.250.1', dhcp_ignore: false,
+				dhcp_leases_count: 1, dhcp_leases: [{ mac: 'aa:bb:cc:dd:ee:ff', ip: '192.168.1.99', host: EVIL }] } },
+		{ uptime: 120, load: [655, 1310, 1966], memory: { total: 56578048, available: 21348352, cached: 15454208, buffered: 0 },
+			root: { total: 9728, used: 504, avail: 9224 }, tmp: { total: 27624, used: 236, avail: 27388 } },
+		{ hostname: EVIL, system: EVIL, model: EVIL, kernel: '6.12.112', release: { description: 'OpenWrt 25.12.6' } }
+	]);
+	walk(treeArr, outArr);
+	if (outArr.some(function(s) { return s.indexOf('[object ') >= 0; }))
+		throw new Error('05_gpon array DOM check: serialized DOM node to [object ...]');
+	if (!outArr.some(function(s) { return s.indexOf(EVIL) >= 0; }) || outArr.length <= 40)
+		throw new Error('05_gpon array DOM check: unexpected text nodes (' + outArr.length + ')');
 	v.render({});
 	v.render(null);
-	console.log('05_gpon dom-node & empty/null ok (' + out.length + ' text nodes)');
+	console.log('05_gpon dom-node & empty/null ok (' + out.length + ' / ' + outArr.length + ' text nodes)');
 })();

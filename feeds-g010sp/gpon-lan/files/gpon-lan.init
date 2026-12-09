@@ -7,7 +7,7 @@
 # blocking the boot. The driver modules are already loaded by S10boot
 # (kmodloader), so lct0 exists and netifd has configured it by now; it gets
 # its carrier when the link comes up.
-START=64
+START=61
 STOP=10
 
 LOG="logger -t gpon-lan"
@@ -22,12 +22,16 @@ run_setup() {
 	config_get speed main speed 1000
 	config_get wait main wait 120
 
+	rm -f /var/run/gpon-lan/ready
 	while [ "$tries" -lt 3 ]; do
 		out=$(/usr/sbin/gpon-lan setup --uni "$uni" --netdev "$netdev" \
 			--max-frame "$max_frame" --speed "$speed" --wait "$wait" 2>&1)
 		rc=$?
 		[ -n "$out" ] && echo "$out" | $LOG
-		[ "$rc" = 0 ] && break
+		if [ "$rc" = 0 ]; then
+			mkdir -p /var/run/gpon-lan && touch /var/run/gpon-lan/ready
+			break
+		fi
 		tries=$((tries + 1))
 		$LOG "setup attempt $tries failed, retrying"
 		sleep 5

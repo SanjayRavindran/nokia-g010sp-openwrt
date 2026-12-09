@@ -389,7 +389,7 @@ enum optic_errorcode bosa_rx_status_get ( struct optic_device *p_dev,
 	param->loss_of_signal = irq->signal_lost;
 	if (!irq->signal_lost) {
 		bool lol;
-		if (optic_ll_rx_lol_get(&lol) == OPTIC_STATUS_OK)
+		if (optic_ll_rx_bosa_lol_get(&lol) == OPTIC_STATUS_OK)
 			irq->rx_lock_lost = lol;
 	} else {
 		irq->rx_lock_lost = true;
@@ -472,7 +472,7 @@ enum optic_errorcode bosa_alarm_status_get ( struct optic_device *p_dev,
 	param->loss_of_signal = p_ctrl->state.interrupts.signal_lost;
 	if (!p_ctrl->state.interrupts.signal_lost) {
 		bool lol;
-		if (optic_ll_rx_lol_get(&lol) == OPTIC_STATUS_OK)
+		if (optic_ll_rx_bosa_lol_get(&lol) == OPTIC_STATUS_OK)
 			p_ctrl->state.interrupts.rx_lock_lost = lol;
 	} else {
 		p_ctrl->state.interrupts.rx_lock_lost = true;

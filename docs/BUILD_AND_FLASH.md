@@ -18,7 +18,10 @@ make -j$(nproc)
 ```
 Output image: `bin/targets/lantiq/falcon/openwrt-lantiq-falcon-nokia_g-010s-p-squashfs-sysupgrade.bin`.
 
-Verify image size is strictly below `15,872 KiB` (`16,252,928` bytes, typically `~6.3 MiB`) so it never overflows `mtd2` toward `mtd3: factory`.
+Verify image size is strictly below `15,872 KiB` (`16,252,928` bytes, typically `~5.8–6.0 MiB`) so it never overflows `mtd2` toward `mtd3: factory`.
+
+> [!CAUTION]
+> **Never set `CONFIG_IPV6=n` while `kmod-nf-conntrack` (`nf_defrag_ipv6`) or `firewall4` is enabled.** Partial netfilter/IPv6 stripping causes a kernel paging fault in `nf_defrag_ipv6_disable()` inside `kmodloader` during boot. The included `configs/nokia_g010sp.diffconfig` removes unused userspace packages (`dnsmasq`, `odhcpd-ipv6only`, `odhcp6c`, `ppp`, `ppp-mod-pppoe`, and redundant LuCI meta-packages) while keeping `CONFIG_IPV6=y` and the netfilter stack consistent (`124` packages total).
 
 ## 4. Host Unit Tests
 ```sh
@@ -36,4 +39,5 @@ If upgrading an already-converted 4-partition stick (`U-Boot v2026.10`) without 
    ```
 2. Verify image SHA-256 and `sysupgrade -T /tmp/sysupgrade.bin` exits `0`.
 3. Run `sysupgrade /tmp/sysupgrade.bin` (**do NOT pass `-n`** unless UART recovery is connected, because `-n` wipes `network` and `gpon_lan.main.speed`).
-4. Wait ~115 seconds for SPI NOR write, reboot, and SGMII/HSGMII link training.
+4. On first boot after `sysupgrade`, `/etc/uci-defaults/99-luci-gpon-cache-bust` clears stale `/tmp/luci-*` caches and advances `/lib/apk/db/installed` and `05_gpon.js` timestamps past `SOURCE_DATE_EPOCH` so LuCI serves an updated `?v=` query parameter automatically.
+5. Wait ~115 seconds for SPI NOR write, reboot, and SGMII/HSGMII link training.

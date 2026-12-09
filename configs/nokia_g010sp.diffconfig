@@ -1,6 +1,7 @@
 CONFIG_TARGET_lantiq=y
 CONFIG_TARGET_lantiq_falcon=y
 CONFIG_TARGET_lantiq_falcon_DEVICE_nokia_g-010s-p=y
+CONFIG_IPV6=y
 CONFIG_BUSYBOX_CUSTOM=y
 CONFIG_BUSYBOX_CONFIG_BASE64=y
 CONFIG_BUSYBOX_CONFIG_UUDECODE=y
@@ -30,19 +31,29 @@ CONFIG_PACKAGE_libnetfilter-cttimeout=y
 CONFIG_PACKAGE_libnetfilter-queue=y
 CONFIG_PACKAGE_libnfnetlink=y
 CONFIG_PACKAGE_libpthread=y
-CONFIG_PACKAGE_luci=y
-CONFIG_PACKAGE_luci-app-firewall=y
+# CONFIG_PACKAGE_dnsmasq is not set
+# CONFIG_PACKAGE_odhcpd-ipv6only is not set
+# CONFIG_PACKAGE_odhcp6c is not set
+# CONFIG_PACKAGE_ppp is not set
+# CONFIG_PACKAGE_ppp-mod-pppoe is not set
+# CONFIG_PACKAGE_kmod-pppoe is not set
+# CONFIG_PACKAGE_kmod-pppox is not set
+# CONFIG_PACKAGE_kmod-ppp is not set
+# CONFIG_PACKAGE_kmod-slhc is not set
+# CONFIG_PACKAGE_kmod-lib-crc-ccitt is not set
+# CONFIG_PACKAGE_luci is not set
+# CONFIG_PACKAGE_luci-light is not set
+# CONFIG_PACKAGE_luci-app-firewall is not set
 CONFIG_PACKAGE_luci-app-gpon=y
-CONFIG_PACKAGE_luci-app-package-manager=y
+# CONFIG_PACKAGE_luci-app-package-manager is not set
 CONFIG_PACKAGE_luci-base=y
 CONFIG_PACKAGE_luci-lib-uqr=y
-CONFIG_PACKAGE_luci-light=y
 CONFIG_PACKAGE_luci-mod-admin-full=y
 CONFIG_PACKAGE_luci-mod-network=y
 CONFIG_PACKAGE_luci-mod-status=y
 CONFIG_PACKAGE_luci-mod-system=y
-CONFIG_PACKAGE_luci-proto-ipv6=y
-CONFIG_PACKAGE_luci-proto-ppp=y
+# CONFIG_PACKAGE_luci-proto-ipv6 is not set
+# CONFIG_PACKAGE_luci-proto-ppp is not set
 CONFIG_PACKAGE_luci-theme-bootstrap=y
 CONFIG_PACKAGE_omcid-libre=y
 CONFIG_PACKAGE_rpcd=y

@@ -1,0 +1,13 @@
+#!/bin/sh
+rm -f /tmp/luci-indexcache.* /tmp/luci-modulecache/* 2>/dev/null
+# Advance /lib/apk/db/installed mtime past reproducible SOURCE_DATE_EPOCH
+# so browsers never serve stale cached 05_gpon.js after sysupgrade.
+cur=$(date +%s 2>/dev/null || echo 0)
+ref=0
+[ -e /lib/apk/db/installed ] && ref=$(date -r /lib/apk/db/installed +%s 2>/dev/null || echo 0)
+if [ "$cur" -gt "$ref" ]; then
+	touch /lib/apk/db/installed /www/luci-static/resources/view/status/include/05_gpon.js 2>/dev/null || true
+else
+	touch -t 202612091930 /lib/apk/db/installed /www/luci-static/resources/view/status/include/05_gpon.js 2>/dev/null || true
+fi
+exit 0

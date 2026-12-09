@@ -794,33 +794,85 @@ enum optic_errorcode optic_ll_rx_dac_sel ( const enum optic_rx_type type )
 enum optic_errorcode optic_ll_rx_lol_get ( bool *lol )
 {
 	uint8_t i;
-	uint16_t cdr3_pi_ctrl, cdr3_pi_ctrl_min = 0, cdr3_pi_ctrl_max = 0;
+	uint16_t cdr3_pi_ctrl, pi0 = 0;
+	int8_t d, d_min = 0, d_max = 0;
 	uint32_t reg;
 
 	if (lol == NULL)
 		return OPTIC_STATUS_ERR;
 
-	for (i=0; i<OPTIC_RX_READ_CYCLES_LOL; i++) {
+	for (i = 0; i < OPTIC_RX_READ_CYCLES_LOL; i++) {
 		reg = pma_r32 ( gpon_rx_slice_pdi_calread );
 		cdr3_pi_ctrl = (reg & PMA_CALREAD_CDR3_PI_CTRL_MASK) >>
 				      PMA_CALREAD_CDR3_PI_CTRL_OFFSET;
-		if (i==0) {
-			cdr3_pi_ctrl_min = cdr3_pi_ctrl;
-			cdr3_pi_ctrl_max = cdr3_pi_ctrl;
+		if (i == 0) {
+			pi0 = cdr3_pi_ctrl;
 		} else {
-			if (cdr3_pi_ctrl < cdr3_pi_ctrl_min)
-				cdr3_pi_ctrl_min = cdr3_pi_ctrl;
-			else
-			if (cdr3_pi_ctrl > cdr3_pi_ctrl_max)
-				cdr3_pi_ctrl_max = cdr3_pi_ctrl;
+			/* Signed 6-bit circular delta handles 63->0 wraparound cleanly */
+			d = (int8_t)((cdr3_pi_ctrl - pi0) & 0x3F);
+			if (d >= 32)
+				d -= 64;
+			if (d < d_min)
+				d_min = d;
+			if (d > d_max)
+				d_max = d;
 		}
 	}
 
-	if ((cdr3_pi_ctrl_max - cdr3_pi_ctrl_min) > 6 )
+	if ((d_max - d_min) > 6)
 		*lol = true;
 	else
 		*lol = false;
 
+	return OPTIC_STATUS_OK;
+}
+
+enum optic_errorcode optic_ll_rx_bosa_lol_get ( bool *lol )
+{
+	uint32_t reg;
+	int32_t dsm, lo, hi;
+
+	if (lol == NULL)
+		return OPTIC_STATUS_ERR;
+
+	if (optic_ll_pll_check() != OPTIC_STATUS_PLL_LOCKED) {
+		*lol = true;
+		return OPTIC_STATUS_OK;
+	}
+	if (!(pma_r32(gpon_rx_slice_pdi_afectrl) & PMA_AFECTRL_PMA_RX_DATA_EN)) {
+		*lol = true;
+		return OPTIC_STATUS_OK;
+	}
+
+	reg = (pma_r32(gpon_rx_slice_pdi_cdr3dsmread) &
+	       PMA_CDR3DSMREAD_DSM_CTRL_MASK) >>
+	      PMA_CDR3DSMREAD_DSM_CTRL_OFFSET;
+	dsm = (int32_t)reg;
+	if (dsm & 0x800000)
+		dsm -= (1 << 24);
+
+	reg = (pma_r32(gpon_rx_slice_pdi_lol_alarmcfg_lo) &
+	       PMA_LOL_ALARMCFG_LO_LOL_LIMIT_MASK) >>
+	      PMA_LOL_ALARMCFG_LO_LOL_LIMIT_OFFSET;
+	lo = (int32_t)reg;
+	if (lo & 0x800000)
+		lo -= (1 << 24);
+
+	reg = (pma_r32(gpon_rx_slice_pdi_lol_alarmcfg_hi) &
+	       PMA_LOL_ALARMCFG_HI_LOL_LIMIT_MASK) >>
+	      PMA_LOL_ALARMCFG_HI_LOL_LIMIT_OFFSET;
+	hi = (int32_t)reg;
+	if (hi & 0x800000)
+		hi -= (1 << 24);
+
+	if (lo < hi) {
+		*lol = (dsm < lo || dsm > hi) ? true : false;
+		return OPTIC_STATUS_OK;
+	}
+
+	reg = (gtc_r32(downstr_gtc_dsstat_1) & GTC_DSSTAT_1_STATE_MASK) >>
+	      GTC_DSSTAT_1_STATE_OFFSET;
+	*lol = (reg != 3) ? true : false;
 	return OPTIC_STATUS_OK;
 }
 

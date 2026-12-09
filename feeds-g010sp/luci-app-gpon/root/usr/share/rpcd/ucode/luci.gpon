@@ -168,9 +168,7 @@ function read_lct0_ip() {
 }
 
 function read_sys_info() {
-	let model = trim(readfile(ROOT + '/proc/device-tree/model') || '');
-	if (model != '')
-		model = replace(model, /\x00/g, '');
+	let model = clean_ascii(readfile(ROOT + '/proc/device-tree/model') || '');
 	let rel_raw = readfile(ROOT + '/etc/openwrt_release') || '';
 	let desc_m = match(rel_raw, /DISTRIB_DESCRIPTION=['"]([^'"]+)['"]/);
 	let tgt_m = match(rel_raw, /DISTRIB_TARGET=['"]([^'"]+)['"]/);
@@ -186,6 +184,55 @@ function read_sys_info() {
 	};
 }
 
+function read_int_file(path) {
+	let raw = trim(readfile(ROOT + path) || '');
+	if (raw == '' || !match(raw, /^-?\d+$/)) return null;
+	return int(raw);
+}
+
+function read_host_overview() {
+	let uci = cursor();
+	let gw = uci.get('network', 'lan', 'gateway');
+	let dns = uci.get('network', 'lan', 'dns');
+	let dhcp_ign = uci.get('dhcp', 'lan', 'ignore');
+	uci.unload();
+
+	let lan_gw = (type(gw) == 'string' && gw != '') ? gw : null;
+	let lan_dns = null;
+	if (type(dns) == 'array' && length(dns) > 0)
+		lan_dns = join(', ', dns);
+	else if (type(dns) == 'string' && dns != '')
+		lan_dns = dns;
+
+	let leases = [];
+	let total_leases = 0;
+	let raw_leases = readfile(ROOT + '/tmp/dhcp.leases') || '';
+	for (let l in split(raw_leases, '\n')) {
+		l = trim(l);
+		if (l == '') continue;
+		let p = split(l, /\s+/);
+		if (length(p) < 3) continue;
+		total_leases++;
+		if (length(leases) < 8) {
+			push(leases, {
+				mac: p[1] || '',
+				ip: p[2] || '',
+				host: (p[3] && p[3] != '*') ? p[3] : ''
+			});
+		}
+	}
+
+	return {
+		conntrack_count: read_int_file('/proc/sys/net/netfilter/nf_conntrack_count'),
+		conntrack_max: read_int_file('/proc/sys/net/netfilter/nf_conntrack_max'),
+		lan_gw,
+		lan_dns,
+		dhcp_ignore: (dhcp_ign ?? '0') == '1',
+		dhcp_leases_count: total_leases,
+		dhcp_leases: leases
+	};
+}
+
 const SYS_INFO = read_sys_info();
 
 const methods = {
@@ -196,6 +243,7 @@ const methods = {
 			if (index(l, '"factory"') >= 0) { r.factory_mtd = trim(l); break; }
 		}
 		r.system_info = SYS_INFO;
+		r.host_overview = read_host_overview();
 		r.cal_timestamp = read_cal_timestamp();
 		let car = trim(readfile(ROOT + '/sys/class/net/lct0/carrier') || '');
 		r.sgmii_carrier = car == '1' ? true : (car == '0' ? false : null);

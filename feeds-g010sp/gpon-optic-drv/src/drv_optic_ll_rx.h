@@ -71,6 +71,7 @@ enum optic_errorcode optic_ll_rx_dac_get ( const enum optic_rx_type type,
                                            uint8_t *level_fine );
 enum optic_errorcode optic_ll_rx_dac_sel ( const enum optic_rx_type type );
 enum optic_errorcode optic_ll_rx_lol_get ( bool *lol );
+enum optic_errorcode optic_ll_rx_bosa_lol_get ( bool *lol );
 enum optic_errorcode optic_ll_rx_offset_cancel ( const enum optic_rx_type type,
 						 int32_t *rx_offset );
 

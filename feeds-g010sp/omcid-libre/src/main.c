@@ -213,6 +213,9 @@ static int run_daemon(int argc, char **argv)
 			}
 			cfg.params.gpe_arb_mode = (int32_t)v;
 			i++;
+		} else if (val && strcmp(a, "--wait-lan") == 0) {
+			cfg.wait_lan_ready = val;
+			i++;
 		} else if (val && (strcmp(a, "--pe") == 0 || strcmp(a, "--uni-mask") == 0 ||
 				   strcmp(a, "--laser-gap") == 0 || strcmp(a, "--laser-offset") == 0 ||
 				   strcmp(a, "--laser-end-ext") == 0 ||

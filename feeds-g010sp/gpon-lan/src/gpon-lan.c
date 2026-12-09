@@ -99,7 +99,7 @@ static void msleep(unsigned int ms)
 /* Wait until mod_onu accepts LAN commands (GPE initialised). */
 static int wait_gpe(int fd, unsigned int wait_s, struct lan_cfg *cfg)
 {
-	unsigned int tries = wait_s * 2 + 1, i;
+	unsigned int tries = wait_s * 10 + 1, i;
 	int rc = EX_GPE_NOT_INIT;
 
 	for (i = 0; i < tries; i++) {
@@ -107,7 +107,7 @@ static int wait_gpe(int fd, unsigned int wait_s, struct lan_cfg *cfg)
 		rc = XCHG(fd, FIO_LAN_CFG_GET, cfg, sizeof *cfg);
 		if (rc != EX_GPE_NOT_INIT)
 			break;
-		msleep(500);
+		msleep(100);
 	}
 	if (rc == EX_GPE_NOT_INIT)
 		say("the GPE was not initialised within %u s (is omcid-libre running?)", wait_s);
