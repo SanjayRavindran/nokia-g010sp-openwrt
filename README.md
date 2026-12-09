@@ -56,7 +56,9 @@ openwrt-nokia-g010sp/
 │   ├── HARDWARE.md                            # Silicon, GPIO/I2C/VPE1 pinmap & MMIO facts
 │   ├── BUILD_AND_FLASH.md                     # Clean build, local blob extraction & flash safety
 │   ├── GPON_OPERATIONS.md                     # Laser safety, VEIP/PPTP OMCI, 2.5G HSGMII & tools
-│   └── MICROCODE_AND_TELEMETRY.md             # Microcode inventory, eFuse/GTC telemetry & calibration fixes
+│   ├── ISP_SETUP_AND_VOIP.md                  # Dual-VLAN PPPoE + IMS VoIP router recipes & capture guide
+│   ├── LIVE_STATUS_AND_TESTS.md               # Host/LuCI test matrix & verified live FTTH production telemetry
+│   └── MICROCODE_AND_TELEMETRY.md             # Microcode inventory, Stock 7.5.3 parity, eFuse/GTC & calibration fixes
 ├── feeds-g010sp/                              # Custom OpenWrt feed (12 packages)
 ├── openwrt-overlay/                           # Target DTS, config-6.12, patches-6.12, base-files
 ├── openwrt-patches/
@@ -64,7 +66,8 @@ openwrt-nokia-g010sp/
 └── scripts/
     ├── apply-to-openwrt.sh                    # Integrates this repo into a clean OpenWrt v25.12.6 tree
     ├── extract-pe-firmware.sh                 # Helper to extract PE blobs from your own stock stick
-    └── run-host-tests.sh                      # Runs host ASan/UBSan C tests & LuCI validation
+    ├── run-host-tests.sh                      # Runs host ASan/UBSan C tests & LuCI validation
+    └── isp-capture/                           # Optional upstream router TCP SWDL & UDP OMCI capture daemon/CLI
 ```
 
 ---
@@ -85,4 +88,4 @@ openwrt-nokia-g010sp/
    make -j$(nproc)
    ```
 
-See [docs/BUILD_AND_FLASH.md](docs/BUILD_AND_FLASH.md), [docs/GPON_OPERATIONS.md](docs/GPON_OPERATIONS.md), and [docs/MICROCODE_AND_TELEMETRY.md](docs/MICROCODE_AND_TELEMETRY.md) for complete build, host testing, flash-safety, microcode/telemetry, and operational instructions.
+See [docs/BUILD_AND_FLASH.md](docs/BUILD_AND_FLASH.md), [docs/GPON_OPERATIONS.md](docs/GPON_OPERATIONS.md), [docs/ISP_SETUP_AND_VOIP.md](docs/ISP_SETUP_AND_VOIP.md), [docs/LIVE_STATUS_AND_TESTS.md](docs/LIVE_STATUS_AND_TESTS.md), and [docs/MICROCODE_AND_TELEMETRY.md](docs/MICROCODE_AND_TELEMETRY.md) for complete build, host testing, ISP/VoIP router setup, live verification status, microcode/telemetry, and operational instructions.
