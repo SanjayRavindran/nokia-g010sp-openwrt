@@ -629,8 +629,10 @@ END_MPD_OFFSET_CANCEL:
 	/* recover DAC settings P0, P1 */
 	for (d = OPTIC_DAC_P0_LEVEL; d <= OPTIC_DAC_P1_LEVEL; d++ ) {
 		ret = optic_ll_mpd_dac_set ( d, dac_c[d], dac_f[d] );
-		if (ret != OPTIC_STATUS_OK)
+		if (ret != OPTIC_STATUS_OK) {
+			IFXOS_MutexRelease(&p_ctrl->access.dac_lock);
 			return ret;
+		}
 	}
 
 	IFXOS_MutexRelease(&p_ctrl->access.dac_lock);
@@ -795,8 +797,10 @@ enum optic_errorcode optic_mpd_ratio_measure ( struct optic_control *p_ctrl )
 	/* recover DAC settings P0, P1 */
 	for (d = OPTIC_DAC_P0_LEVEL; d <= OPTIC_DAC_P1_LEVEL; d++ ) {
 		ret = optic_ll_mpd_dac_set ( d, dac_c[d], dac_f[d] );
-		if (ret != OPTIC_STATUS_OK)
+		if (ret != OPTIC_STATUS_OK) {
+			IFXOS_MutexRelease(&p_ctrl->access.dac_lock);
 			return ret;
+		}
 	}
 
 

@@ -9,6 +9,7 @@
 #include <linux/filter.h>
 #include <linux/if_ether.h>
 #include <linux/if_packet.h>
+#include <netinet/in.h>
 #include <net/if.h>
 #include <signal.h>
 #include <stdint.h>
@@ -60,6 +61,7 @@ struct igmp_ctx {
 	uint64_t timeouts_total;
 	uint64_t hw_errors;
 	int (*hw_op)(void *hw_ctx, int add, uint32_t fid, uint32_t lan_port, const uint8_t ip[4]);
+	int (*fid_lookup)(void *hw_ctx, uint16_t vid, uint32_t *fid);
 	void *hw_ctx;
 };
 
@@ -71,6 +73,7 @@ static void on_sig(int s)
 	(void)s;
 	g_stop = 1;
 }
+
 #endif
 
 static uint16_t rfc1071_sum(const uint8_t *buf, size_t len)
@@ -127,6 +130,26 @@ static int onu_hw_mc_op(void *hw_ctx, int add, uint32_t fid, uint32_t lan_port, 
 	ex.p_data = &req;
 	return (ioctl(fd, add ? FIO_GPE_SHORT_FWD_IPV4_MC_PORT_ADD : FIO_GPE_SHORT_FWD_IPV4_MC_PORT_DELETE,
 		      &ex) == 0 && ex.error == 0) ? 0 : -1;
+}
+
+static int onu_hw_fid_lookup(void *hw_ctx, uint16_t vid, uint32_t *fid)
+{
+	int fd = *(const int *)hw_ctx;
+	union gpe_vlan_fid_u u;
+	struct fio_exchange ex;
+
+	if (fd < 0 || !fid)
+		return -1;
+	memset(&u, 0, sizeof(u));
+	u.in.vlan_1 = vid & 0x0fffu;
+	ex.error = 0;
+	ex.length = sizeof(u);
+	ex.p_data = &u;
+	if (ioctl(fd, FIO_GPE_VLAN_FID_GET, &ex) == 0 && ex.error == 0) {
+		*fid = u.out.fid;
+		return 0;
+	}
+	return -1;
 }
 
 #endif
@@ -210,6 +233,9 @@ int igmp_process_frame(struct igmp_ctx *c, const uint8_t *pkt, size_t len, int64
 {
 	size_t off = 14;
 	uint16_t ethertype;
+	uint16_t outer_vid = 0;
+	int have_vid = 0;
+	uint32_t fid;
 	uint8_t ihl, proto, igmp_type;
 	uint16_t ip_tot, igmp_len;
 	const uint8_t *ip, *igmp;
@@ -218,6 +244,10 @@ int igmp_process_frame(struct igmp_ctx *c, const uint8_t *pkt, size_t len, int64
 		return -1;
 	ethertype = (uint16_t)(((uint16_t)pkt[12] << 8) | pkt[13]);
 	while ((ethertype == 0x8100u || ethertype == 0x88a8u) && off + 4 <= len) {
+		if (!have_vid) {
+			outer_vid = (uint16_t)((((uint16_t)pkt[off] << 8) | pkt[off + 1]) & 0x0fffu);
+			have_vid = 1;
+		}
 		ethertype = (uint16_t)(((uint16_t)pkt[off + 2] << 8) | pkt[off + 3]);
 		off += 4;
 	}
@@ -242,6 +272,10 @@ int igmp_process_frame(struct igmp_ctx *c, const uint8_t *pkt, size_t len, int64
 	if (igmp_len < 8 || rfc1071_sum(igmp, igmp_len) != 0)
 		return -1;
 
+	fid = c->cfg.fid;
+	if (have_vid && c->fid_lookup)
+		(void)c->fid_lookup(c->hw_ctx, outer_vid, &fid);
+
 	igmp_type = igmp[0];
 	switch (igmp_type) {
 	case 0x11: /* Membership Query */
@@ -252,10 +286,10 @@ int igmp_process_frame(struct igmp_ctx *c, const uint8_t *pkt, size_t len, int64
 		return 0;
 	case 0x12: /* IGMPv1 Membership Report */
 	case 0x16: /* IGMPv2 Membership Report */
-		group_join(c, igmp + 4, c->cfg.fid, igmp_type == 0x12 ? 1 : 2, now_s);
+		group_join(c, igmp + 4, fid, igmp_type == 0x12 ? 1 : 2, now_s);
 		return 0;
 	case 0x17: /* IGMPv2 Leave Group */
-		group_leave(c, igmp + 4, c->cfg.fid, now_s);
+		group_leave(c, igmp + 4, fid, now_s);
 		return 0;
 	case 0x22: { /* IGMPv3 Membership Report (RFC 3376 §4.2) */
 		uint16_t nrec, r;
@@ -274,9 +308,9 @@ int igmp_process_frame(struct igmp_ctx *c, const uint8_t *pkt, size_t len, int64
 			if (pos + rec_len > igmp_len)
 				break;
 			if (rtype == 2 || rtype == 4 || ((rtype == 1 || rtype == 5) && nsrc > 0)) {
-				group_join(c, mcast, c->cfg.fid, 3, now_s);
+				group_join(c, mcast, fid, 3, now_s);
 			} else if ((rtype == 3 || rtype == 1) && nsrc == 0) {
-				group_leave(c, mcast, c->cfg.fid, now_s);
+				group_leave(c, mcast, fid, now_s);
 			}
 			pos += rec_len;
 		}
@@ -380,6 +414,32 @@ static int open_igmp_socket(const char *iface)
 	mreq.mr_ifindex = ifidx;
 	mreq.mr_type = PACKET_MR_ALLMULTI;
 	(void)setsockopt(s, SOL_PACKET, PACKET_ADD_MEMBERSHIP, &mreq, sizeof(mreq));
+	{
+		static struct sock_filter bpf_code[] = {
+			BPF_STMT(BPF_LD  | BPF_H   | BPF_ABS, 12),
+			BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, ETH_P_IP, 7, 0),
+			BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0x8100,   1, 0),
+			BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0x88a8,   0, 12),
+			BPF_STMT(BPF_LD  | BPF_H   | BPF_ABS, 16),
+			BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, ETH_P_IP, 5, 0),
+			BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0x8100,   0, 9),
+			BPF_STMT(BPF_LD  | BPF_H   | BPF_ABS, 20),
+			BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, ETH_P_IP, 4, 7),
+			BPF_STMT(BPF_LD  | BPF_B   | BPF_ABS, 23),
+			BPF_JUMP(BPF_JMP | BPF_JA,  3, 0, 0),
+			BPF_STMT(BPF_LD  | BPF_B   | BPF_ABS, 27),
+			BPF_JUMP(BPF_JMP | BPF_JA,  1, 0, 0),
+			BPF_STMT(BPF_LD  | BPF_B   | BPF_ABS, 31),
+			BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, IPPROTO_IGMP, 0, 1),
+			BPF_STMT(BPF_RET | BPF_K, 0x00040000),
+			BPF_STMT(BPF_RET | BPF_K, 0),
+		};
+		struct sock_fprog prog = {
+			.len = (unsigned short)(sizeof(bpf_code) / sizeof(bpf_code[0])),
+			.filter = bpf_code,
+		};
+		(void)setsockopt(s, SOL_SOCKET, SO_ATTACH_FILTER, &prog, sizeof(prog));
+	}
 	return s;
 }
 
@@ -436,6 +496,7 @@ int main(int argc, char **argv)
 	if (onu_fd < 0)
 		fprintf(stderr, "gpon-igmp: warning: cannot open /dev/onu0 (%s)\n", strerror(errno));
 	ctx.hw_op = onu_hw_mc_op;
+	ctx.fid_lookup = onu_hw_fid_lookup;
 	ctx.hw_ctx = &onu_fd;
 
 	sock = open_igmp_socket(ctx.cfg.iface);
@@ -478,4 +539,5 @@ int main(int argc, char **argv)
 		close(onu_fd);
 	return 0;
 }
+
 #endif

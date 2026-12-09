@@ -8767,7 +8767,7 @@ static int cli_lan_port_status_get(
 		"   LAN_PHY_STATUS_10_UP = 2" "\n"
 		"   LAN_PHY_STATUS_100_UP = 3" "\n"
 		"   LAN_PHY_STATUS_1000_UP = 4" "\n"
-		"   LAN_PHY_STATUS_NONE = 5" "\n"
+		"   LAN_PHY_STATUS_2500_UP / LAN_PHY_STATUS_NONE = 5" "\n"
 		"   LAN_PHY_STATUS_UNKNOWN = 255" "\n"
 		"- enum lan_mode_duplex phy_duplex" ONU_CRLF
 		"   LAN_PHY_MODE_DUPLEX_AUTO = 0" "\n"

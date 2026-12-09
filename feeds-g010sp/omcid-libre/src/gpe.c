@@ -45,17 +45,19 @@ static uint8_t uni_lan(uint16_t tp)
 #include "drv_onu_common_interface.h"
 #include "drv_onu_gpe_interface.h"
 #include "drv_onu_gpe_tables_interface.h"
+#include "drv_onu_lan_interface.h"
 #include "drv_onu_error.h"
 
 enum {
 	L_TCONT, L_METER, L_GEM, L_PMAP, L_TAGF, L_FID, L_BP, L_BRIDGE, L_GEMTAB, L_EXTV, L_LAN, L_N
 };
 
-#define MAXI 160
+#define MAXI 256
 #define POOLN 256
 #define KEY_VOICE 0x10000u
 #define HOST_BP 4u
 static int g_last_ex_error; /* ponytail: diagnostics, last ex.error != 0 */
+static int fd_xchg(void *ctx, unsigned long cmd, void *data, size_t len);
 #define HOST_LAN 4u
 #define EXC_PROFILE 5u
 #define VLAN_BASE 32u
@@ -153,11 +155,14 @@ struct d_bp {
 	uint8_t br;
 	int16_t tf; /* -1 sin filtro */
 	uint16_t limit;
+	uint8_t untagged_drop;
+	uint16_t max_frame;
 };
 struct d_bridge {
 	uint32_t idx;
 	uint8_t slot[16];
 	uint16_t flood;
+	uint16_t aging_time;
 };
 struct d_gtab {
 	uint16_t port;
@@ -389,25 +394,28 @@ static void gpe_log(struct omci_gpe *g, const char *msg)
 		g->sink->record(g->sink->ctx, msg);
 }
 
-/* Counts a write in the window. 0 = allowed, -1 = exceeds (and degrades). */
+/* Counts a write in the window. 0 = allowed, -1 = throttled until window elapses. */
 static int write_budget(struct omci_gpe *g)
 {
 	int64_t now;
 	char msg[160];
 
-	if (g->st.degraded)
-		return -1;
-	if (!g->max_writes)
+	if (!g->max_writes) {
+		g->st.degraded = 0;
 		return 0;
+	}
 	now = (g->now ? g->now : mono_ms_)(g->now_ctx);
 	if (g->win_writes == 0 || now - g->win_start >= (int64_t)g->window_s * 1000) {
 		g->win_start = now;
 		g->win_writes = 0;
+		g->st.degraded = 0;
 	}
+	if (g->st.degraded)
+		return -1;
 	if (g->win_writes >= g->max_writes) {
 		g->st.degraded = 1;
 		snprintf(msg, sizeof msg,
-			 "gpe: DEGRADED: more than %u writes in %u s; nothing more is applied to the GPE",
+			 "gpe: DEGRADED (throttled): more than %u writes in %u s; pausing until window resets",
 			 g->max_writes, g->window_s);
 		gpe_log(g, msg);
 		return -1;
@@ -483,10 +491,10 @@ static int a_u(const struct omci_mib *m, uint16_t c, uint16_t me, unsigned idx, 
 	return 1;
 }
 
-#define NGEM 40
+#define NGEM 64
 #define NMETER 32
 #define NMAP 16
-#define NBP 32
+#define NBP 64
 #define NBR 8
 #define NTF 32
 #define NEV 8
@@ -503,6 +511,9 @@ struct m_iw {
 	uint16_t me, ctp, svc;
 	uint8_t opt;
 };
+struct m_mc_iw {
+	uint16_t me, ctp;
+};
 struct m_map {
 	uint16_t me, ptr[8];
 	uint8_t unmarked, defpcp, ok;
@@ -510,17 +521,18 @@ struct m_map {
 };
 struct m_bp {
 	uint16_t me, br, tp;
-	uint8_t type, ok;
+	uint8_t type, ok, untagged_drop;
 	uint32_t idx, key;
 	uint8_t lan;
 	int16_t tf;
 	int8_t pmi;     /* mapper -> index in maps[] */
 	uint16_t port;  /* multicast: puerto GEM */
 	uint16_t limit;
+	uint16_t max_frame;
 };
 struct m_tf {
 	uint16_t me;
-	uint8_t op, n;
+	uint8_t op, n, untagged_drop;
 	uint16_t tci[12];
 	uint8_t ok;
 	uint32_t idx;
@@ -533,12 +545,15 @@ struct model {
 	unsigned nmeter;
 	struct m_iw iw[NGEM];
 	unsigned niw;
+	struct m_mc_iw mc_iw[NGEM];
+	unsigned nmc_iw;
 	struct m_map map[NMAP];
 	unsigned nmap;
 	struct m_bp bp[NBP];
 	unsigned nbp;
 	uint16_t br[NBR];
 	uint32_t bridx[NBR];
+	uint16_t br_age[NBR];
 	unsigned nbr;
 	struct m_tf tf[NTF];
 	unsigned ntf;
@@ -560,6 +575,16 @@ static int find_iw(const struct model *md, uint16_t me)
 
 	for (i = 0; i < md->niw; i++)
 		if (md->iw[i].me == me)
+			return (int)i;
+	return -1;
+}
+
+static int find_mc_iw(const struct model *md, uint16_t me)
+{
+	unsigned i;
+
+	for (i = 0; i < md->nmc_iw; i++)
+		if (md->mc_iw[i].me == me)
 			return (int)i;
 	return -1;
 }
@@ -693,6 +718,18 @@ static int scan_mib(const struct omci_mib *m, struct model *md, struct wset *w)
 			e->svc = (uint16_t)v;
 			break;
 		}
+		case 281: {
+			struct m_mc_iw *e;
+
+			if (md->nmc_iw >= NGEM)
+				return w->rc = OMCI_RC_PROCESSING;
+			e = &md->mc_iw[md->nmc_iw++];
+			e->me = me;
+			if (!a_u(m, c, me, 0, &v))
+				return w->rc = OMCI_RC_PARAMETER;
+			e->ctp = (uint16_t)v;
+			break;
+		}
 		case 130: {
 			struct m_map *e;
 
@@ -710,6 +747,7 @@ static int scan_mib(const struct omci_mib *m, struct model *md, struct wset *w)
 		case 45:
 			if (md->nbr >= NBR)
 				return w->rc = OMCI_RC_PROCESSING;
+			md->br_age[md->nbr] = (uint16_t)((a_u(m, c, me, 9, &v) && v > 0 && v <= 0xffffu) ? v : 300u);
 			md->br[md->nbr++] = me;
 			break;
 		case 47: {
@@ -733,6 +771,9 @@ static int scan_mib(const struct omci_mib *m, struct model *md, struct wset *w)
 				return w->rc = OMCI_RC_PARAMETER;
 			e->tp = (uint16_t)v;
 			e->limit = (uint16_t)((a_u(m, c, me, 12, &v) && v) ? v : 1023);
+			if ((e->type == 1 || e->type == 11) && a_u(m, 11, e->tp, 7, &v) &&
+			    v >= 1518u && v <= 2000u)
+				e->max_frame = (uint16_t)v;
 			break;
 		}
 		case 84: {
@@ -754,9 +795,20 @@ static int scan_mib(const struct omci_mib *m, struct model *md, struct wset *w)
 			e->n = (uint8_t)v;
 			for (k = 0; k < e->n; k++)
 				e->tci[k] = omci_be16(lst + 2 * k);
-			/* Only mode 0x10 (drops unlisted) or no filter. */
-			if (e->n > 0 && e->op != 0x00 && e->op != 0x10)
+			switch (e->op) {
+			case 0x00: case 0x03:
+			case 0x04: case 0x05: case 0x06:
+			case 0x0C:
+			case 0x10: case 0x11: case 0x12:
+			case 0x14: case 0x15:
+			case 0x18: case 0x19: case 0x1A:
+				break;
+			default:
 				return w->rc = OMCI_RC_PARAMETER;
+			}
+			e->untagged_drop = (e->op == 0x10 || e->op == 0x11 || e->op == 0x12 ||
+					    e->op == 0x14 || e->op == 0x18 || e->op == 0x19 ||
+					    e->op == 0x1A);
 			break;
 		}
 		default:
@@ -786,18 +838,20 @@ static int filt_fill(uint32_t pri, uint32_t vid, uint32_t tp, int inner, struct 
 
 	if (!(pri <= 8 || pri == 14 || pri == 15) || vid > 4096)
 		return -1;
-	if (tp != 0 && tp != 4 && tp != 5 && tp != 6)
+	if (tp != 0 && tp != 4 && tp != 5 && tp != 6 && tp != 7)
 		return -1;
 	if (!inner) {
 		r->outer_priority_enable = pe;
 		r->outer_priority_filter = pe ? pri : 0;
 		r->outer_vid_enable = ve;
 		r->outer_vid_filter = ve ? vid : 0;
-		if (tp) {
+		if (tp == 4) {
+			r->outer_reg_tpid_enable = 1;
+		} else if (tp >= 5) {
 			r->outer_input_tpid_enable = 1;
-			if (tp != 4) {
+			if (tp == 6 || tp == 7) {
 				r->outer_de_enable = 1;
-				r->outer_de_filter = tp == 6;
+				r->outer_de_filter = (tp == 7);
 			}
 		}
 	} else {
@@ -805,11 +859,13 @@ static int filt_fill(uint32_t pri, uint32_t vid, uint32_t tp, int inner, struct 
 		r->inner_priority_filter = pe ? pri : 0;
 		r->inner_vid_enable = ve;
 		r->inner_vid_filter = ve ? vid : 0;
-		if (tp) {
+		if (tp == 4) {
+			r->inner_reg_tpid_enable = 1;
+		} else if (tp >= 5) {
 			r->inner_input_tpid_enable = 1;
-			if (tp != 4) {
+			if (tp == 6 || tp == 7) {
 				r->inner_de_enable = 1;
-				r->inner_de_filter = tp == 6;
+				r->inner_de_filter = (tp == 7);
 			}
 		}
 	}
@@ -847,6 +903,8 @@ static int treat_tag(uint32_t pri, uint32_t vid, uint32_t tp, int c, uint32_t *o
 			*o_vid = 4097;
 		if (tp == 0)
 			*o_tp = 1;
+		else if (tp == 2)
+			*o_tp = 3;
 	}
 	return 0;
 }
@@ -872,7 +930,7 @@ static int xlate_rule(const uint8_t *row, struct xr *x)
 		return -1;
 	if (x->c == 0) {
 		x->r.zero_enable = 1;
-		x->def = 1; /* the OLT leaves it like this in the untagged-frames rule */
+		x->def = (iet == 0); /* default only when not ethertype-specific */
 	} else if (x->c == 1) {
 		x->r.one_enable = 1;
 		if (filt_fill(ipri, ivid, itp, 0, &x->r) != 0)
@@ -903,7 +961,11 @@ static int xlate_rule(const uint8_t *row, struct xr *x)
 	if (rem == 3) {
 		x->discard = 1;
 		x->t.discard_enable = 1;
+		x->t.inner_not_generate = 1;
+		x->t.outer_not_generate = 1;
+		x->t.taga_tpid_treatment = 4;
 		x->t.taga_treatment = 15;
+		x->t.tagb_tpid_treatment = 4;
 		x->t.tagb_treatment = 15;
 		return 0;
 	}
@@ -914,8 +976,13 @@ static int xlate_rule(const uint8_t *row, struct xr *x)
 	x->t.taga_treatment = p;
 	x->t.taga_vid_treatment = v;
 	x->t.taga_tpid_treatment = t;
-	if (p <= 10)
+	if (p <= 10) {
 		x->sent++;
+		if (v < 4095)
+			x->vid_out = (int)v;
+		if (p <= 7)
+			x->pcp_out = (int)p;
+	}
 	if (treat_tag(tbpri, tbvid, tbtp, x->c, &p, &v, &t) != 0)
 		return -1;
 	x->t.tagb_treatment = p;
@@ -933,15 +1000,14 @@ static int xlate_rule(const uint8_t *row, struct xr *x)
 	return 0;
 }
 
-/* Inverse rule (downstream, mode 0). 1 = generated, 0 = not applicable, -1 = unsupported. */
+/* Inverse rule (downstream, mode 0/2/3/4). 1 = generated, 0 = not applicable, -1 = unsupported. */
 static int xlate_inverse(const struct xr *u, struct xr *d)
 {
 	memset(d, 0, sizeof *d);
 	d->vid_out = d->pcp_out = d->vid_in = -1;
 	if (u->discard)
 		return 0;
-	if (u->c == 0 && u->rem == 0 && u->sent == 1 && u->vid_out >= 0 &&
-	    u->t.taga_treatment > 10) {
+	if (u->c == 0 && u->rem == 0 && u->sent == 1 && u->vid_out >= 0) {
 		d->c = 1;
 		d->r.one_enable = 1;
 		d->r.outer_vid_enable = 1;
@@ -966,6 +1032,24 @@ static int xlate_inverse(const struct xr *u, struct xr *d)
 		d->t.inner_not_generate = d->t.outer_not_generate = 1;
 		return 1;
 	}
+	if (u->c == 1 && u->rem == 0 && u->sent == 1 && u->vid_out >= 0) {
+		/* Q-in-Q push on single-tagged -> pop outer tag on double-tagged DS */
+		d->c = 2;
+		d->r.two_enable = 1;
+		d->r.outer_vid_enable = 1;
+		d->r.outer_vid_filter = (uint32_t)u->vid_out;
+		if (u->vid_in >= 0) {
+			d->r.inner_vid_enable = 1;
+			d->r.inner_vid_filter = (uint32_t)u->vid_in;
+		}
+		d->t.taga_treatment = 15;
+		d->t.tagb_treatment = 8;
+		d->t.tagb_vid_treatment = 4096;
+		d->t.tagb_tpid_treatment = 0;
+		d->t.outer_not_generate = 1;
+		d->t.inner_not_generate = 0;
+		return 1;
+	}
 	if (u->c == 1 && u->rem == 1 && u->sent == 1 && u->vid_in >= 0 && u->vid_out >= 0 &&
 	    u->t.taga_treatment > 10) {
 		d->c = 1;
@@ -979,8 +1063,19 @@ static int xlate_inverse(const struct xr *u, struct xr *d)
 		d->t.inner_not_generate = d->t.outer_not_generate = 1;
 		return 1;
 	}
-	if (u->rem == 0 && u->sent == 0)
-		return 0; /* paso libre: se copia aparte */
+	if (u->c == 1 && u->rem == 1 && u->sent == 0 && u->vid_in >= 0) {
+		/* Strip single tag US -> re-insert tag on untagged DS */
+		d->c = 0;
+		d->r.zero_enable = 1;
+		d->t.taga_treatment = 15;
+		d->t.tagb_treatment = 0;
+		d->t.tagb_vid_treatment = (uint32_t)u->vid_in;
+		d->t.tagb_tpid_treatment = 4;
+		d->t.inner_not_generate = d->t.outer_not_generate = 1;
+		return 1;
+	}
+	if ((u->rem == 0 && u->sent == 0) || (u->c == 2 && u->sent == 0))
+		return 0; /* pass-through or pop-only */
 	return -1;
 }
 
@@ -1011,7 +1106,7 @@ static int ev_build(const struct omci_mib *m, uint16_t me, struct d_ev *ev, unsi
 	}
 	nrules[0] = nu;
 	nrules[1] = 0;
-	if (mode == 0) {
+	if (mode == 0 || mode == 2 || mode == 3 || mode == 4) {
 		for (i = 0; i < nu; i++) { /* inverses first, in the OLT's order */
 			int rc = xlate_inverse(&us[i], &ds[nd]);
 
@@ -1020,9 +1115,11 @@ static int ev_build(const struct omci_mib *m, uint16_t me, struct d_ev *ev, unsi
 			if (rc > 0 && nd + 1 < 40)
 				nd++;
 		}
-		for (i = 0; i < nu; i++) { /* luego los pasos libres */
-			if (!us[i].discard && us[i].rem == 0 && us[i].sent == 0 && nd < 32)
-				ds[nd++] = us[i];
+		if (mode != 2) {
+			for (i = 0; i < nu; i++) { /* free pass-through rules */
+				if (!us[i].discard && us[i].rem == 0 && us[i].sent == 0 && nd < 32)
+					ds[nd++] = us[i];
+			}
 		}
 		if (nd > 32)
 			return -1;
@@ -1128,26 +1225,29 @@ static int build_want(struct omci_gpe *g, const struct omci_mib *m, struct wset 
 	for (i = 0; i < md.ntf; i++) {
 		struct m_tf *tf = &md.tf[i];
 		struct d_tagf d;
-		int at, vb;
+		int at, vb = 0;
+		int need_vl = !(tf->op == 0x0C || tf->op == 0x14 || tf->op == 0x15) && tf->n > 0;
 
 		tf->ok = 0;
-		if (tf->n == 0 || tf->op == 0x00)
+		if (tf->op == 0x00 || tf->op == 0x03 || (!need_vl && tf->n == 0 &&
+		    tf->op != 0x0C && tf->op != 0x14 && tf->op != 0x15))
 			continue;
 		at = pool_get(&g->tf, tf->me, 1);
-		vb = pool_get(&g->vl, tf->me, (tf->n + VLAN_UNIT - 1) / VLAN_UNIT);
+		if (need_vl)
+			vb = pool_get(&g->vl, tf->me, (tf->n + VLAN_UNIT - 1) / VLAN_UNIT);
 		if (at < 0 || vb < 0)
 			return w->rc = OMCI_RC_PROCESSING;
 		tf->idx = (uint32_t)at;
 		tf->ok = 1;
 		memset(&d, 0, sizeof d);
 		d.idx = tf->idx;
-		d.vlan_base = VLAN_BASE + (uint32_t)vb * VLAN_UNIT;
-		d.n = tf->n;
+		d.vlan_base = need_vl ? (VLAN_BASE + (uint32_t)vb * VLAN_UNIT) : 0;
+		d.n = need_vl ? tf->n : 0;
 		d.op = tf->op;
 		memcpy(d.tci, tf->tci, sizeof d.tci);
 		if (wset_add(w, L_TAGF, tf->me, &d, sizeof d))
 			return w->rc;
-		for (k = 0; k < tf->n; k++) { /* one FID per distinct VID */
+		for (k = 0; k < d.n; k++) { /* one FID per distinct VID */
 			uint16_t vid = tf->tci[k] & 0x0fff;
 			unsigned q, dup = 0;
 
@@ -1202,12 +1302,15 @@ static int build_want(struct omci_gpe *g, const struct omci_mib *m, struct wset 
 					continue;
 				bp->port = md.gem[x].port;
 				break;
-			case 6:
-				x = find_gem(&md, bp->tp);
+			case 6: {
+				int mi = find_mc_iw(&md, bp->tp);
+
+				x = (mi >= 0) ? find_gem(&md, md.mc_iw[mi].ctp) : find_gem(&md, bp->tp);
 				if (x < 0)
 					continue;
 				bp->port = md.gem[x].port;
 				break;
+			}
 			default: /* 4: IP host -> puerto interno del host */
 				host_seen = 1;
 				break;
@@ -1226,9 +1329,13 @@ static int build_want(struct omci_gpe *g, const struct omci_mib *m, struct wset 
 				n_ani++;
 			if (bp->type == 1 || bp->type == 11)
 				n_uni++;
-			for (j = 0; j < md.ntf; j++)
-				if (md.tf[j].me == bp->me && md.tf[j].ok)
-					bp->tf = (int16_t)md.tf[j].idx;
+			for (j = 0; j < md.ntf; j++) {
+				if (md.tf[j].me == bp->me) {
+					bp->untagged_drop = md.tf[j].untagged_drop;
+					if (md.tf[j].ok)
+						bp->tf = (int16_t)md.tf[j].idx;
+				}
+			}
 		}
 		voice_ok = g->voice && !host_seen && n_ani > 0 && n_uni > 0;
 		for (i = 0; i < md.nbp; i++) {
@@ -1243,6 +1350,8 @@ static int build_want(struct omci_gpe *g, const struct omci_mib *m, struct wset 
 			d.br = (uint8_t)md.bridx[find_br(&md, bp->br)];
 			d.tf = bp->tf;
 			d.limit = bp->limit;
+			d.untagged_drop = bp->untagged_drop;
+			d.max_frame = bp->max_frame;
 			d.tp = bp->type == 3 ? (uint16_t)md.map[bp->pmi].idx :
 			       (bp->type == 1 || bp->type == 11) ? bp->lan :
 			       (bp->type == 5 || bp->type == 6) ? bp->port : HOST_LAN;
@@ -1278,6 +1387,7 @@ static int build_want(struct omci_gpe *g, const struct omci_mib *m, struct wset 
 		memset(d.slot, NO_BP, sizeof d.slot);
 		d.idx = md.bridx[i];
 		d.flood = 0;
+		d.aging_time = md.br_age[i];
 		for (j = 0; j < md.nbp; j++) {
 			struct m_bp *bp = &md.bp[j];
 			unsigned slot;
@@ -1346,9 +1456,22 @@ static int build_want(struct omci_gpe *g, const struct omci_mib *m, struct wset 
 		d.dsoff = -1;
 		if (ge->dir == 2) {
 			d.mc = 1;
-			for (j = 0; j < md.nbp; j++)
-				if (md.bp[j].ok && md.bp[j].type == 6 && md.bp[j].tp == ge->me)
+			for (j = 0; j < md.nbp; j++) {
+				if (!md.bp[j].ok || md.bp[j].type != 6)
+					continue;
+				if (md.bp[j].tp == ge->me) {
 					bpi = (int)j;
+					break;
+				}
+				{
+					int mi = find_mc_iw(&md, md.bp[j].tp);
+
+					if (mi >= 0 && md.mc_iw[mi].ctp == ge->me) {
+						bpi = (int)j;
+						break;
+					}
+				}
+			}
 		} else {
 			for (k = 0; k < md.niw && bpi < 0; k++) {
 				if (md.iw[k].ctp != ge->me)
@@ -1549,13 +1672,50 @@ static int finalize(struct omci_gpe *g, const struct item *w, void **fin, size_t
 			return -1;
 		t->index = d->idx;
 		t->tagging_filter_tbl.valid = 1;
-		t->tagging_filter_tbl.pass_on_match_enable = 1;
-		/* ME 84 op 0x10 (G.988: VID in the list, untagged is dropped).
-		 		 * On 4.5.0 the bit lives in the filter, shared by ingress and egress.
-		 		 * The 7.5.3 CLI prints it in the BP word; those bits do not exist
-		 		 * here and are not copied (they would clobber local_switching and meter_egress). */
-		t->tagging_filter_tbl.untagged_drop_enable = d->op == 0x10;
-		t->tagging_filter_tbl.tci_mask = 0x0fff;
+		/* PE v9.90.6.1 moves untagged_drop to bridge_port_table. */
+		t->tagging_filter_tbl.untagged_drop_enable = 0;
+		switch (d->op) {
+		case 0x04:
+		case 0x10:
+			t->tagging_filter_tbl.pass_on_match_enable = 1;
+			t->tagging_filter_tbl.tci_mask = 0x0fff;
+			break;
+		case 0x05:
+		case 0x11:
+			t->tagging_filter_tbl.pass_on_match_enable = 1;
+			t->tagging_filter_tbl.tci_mask = 0xe000;
+			break;
+		case 0x06:
+		case 0x12:
+			t->tagging_filter_tbl.pass_on_match_enable = 1;
+			t->tagging_filter_tbl.tci_mask = 0xefff;
+			break;
+		case 0x18:
+			t->tagging_filter_tbl.pass_on_match_enable = 0;
+			t->tagging_filter_tbl.tci_mask = 0x0fff;
+			break;
+		case 0x19:
+			t->tagging_filter_tbl.pass_on_match_enable = 0;
+			t->tagging_filter_tbl.tci_mask = 0xe000;
+			break;
+		case 0x1A:
+			t->tagging_filter_tbl.pass_on_match_enable = 0;
+			t->tagging_filter_tbl.tci_mask = 0xefff;
+			break;
+		case 0x0C:
+			t->tagging_filter_tbl.tagged_drop_enable = 1;
+			t->tagging_filter_tbl.tci_mask = 0;
+			break;
+		case 0x14:
+		case 0x15:
+			t->tagging_filter_tbl.tagged_pass_enable = 1;
+			t->tagging_filter_tbl.tci_mask = 0;
+			break;
+		default:
+			t->tagging_filter_tbl.pass_on_match_enable = 1;
+			t->tagging_filter_tbl.tci_mask = 0x0fff;
+			break;
+		}
 		t->tagging_filter_tbl.vlan_table_index = d->vlan_base;
 		t->num_valid_vlans = d->n;
 		for (k = 0; k < d->n; k++)
@@ -1585,12 +1745,11 @@ static int finalize(struct omci_gpe *g, const struct item *w, void **fin, size_t
 		b->index = d->idx;
 		t->valid = 1;
 		t->bridge_index = d->br;
-		t->local_switching_enable = 1;
+		t->local_switching_enable = 0;
 		if (d->kind == 3) {
 			t->tp_type = 2;
 			t->tp_pointer = d->tp;
 			t->ingress_color_marking = 3;
-			t->umc_flood_disable = 1;
 			t->learning_enable = 1;
 		} else if (d->kind == 5) {
 			if (gpix_of(g, d->tp, &gx) != 0) {
@@ -1600,7 +1759,6 @@ static int finalize(struct omci_gpe *g, const struct item *w, void **fin, size_t
 			t->tp_type = 3;
 			t->tp_pointer = gx;
 			t->ingress_color_marking = 3;
-			t->umc_flood_disable = 1;
 			t->learning_enable = 1;
 		} else if (d->kind == 6) {
 			if (gpix_of(g, d->tp, &gx) != 0) {
@@ -1610,12 +1768,15 @@ static int finalize(struct omci_gpe *g, const struct item *w, void **fin, size_t
 			t->tp_type = 3;
 			t->tp_pointer = gx;
 			t->umc_flood_disable = 1;
+			t->umc_flood_disable_ipv6 = 1;
 		} else {
 			t->tp_type = 0;
 			t->tp_pointer = d->tp;
 			t->ingress_color_marking = 1;
 			t->learning_enable = 1;
 		}
+		t->egress_untagged_drop = d->untagged_drop;
+		t->ingress_untagged_drop = d->untagged_drop;
 		if (d->tf >= 0) {
 			t->tagging_filter_egress = (uint32_t)d->tf;
 			t->tagging_filter_ingress = (uint32_t)d->tf;
@@ -1880,6 +2041,7 @@ static int apply_item(struct omci_gpe *g, struct item *it, int existed,
 	case L_BP: {
 		const struct gpe_bridge_port *b = it->fin;
 		const struct gpe_bridge_port_table *t = &b->gpe_bridge_port_tbl;
+		const struct d_bp *db = it->desc;
 		struct gpe_table_entry e;
 
 		if (io(g, FIO_GPE_BRIDGE_PORT_CFG_SET, it->fin, sizeof(struct gpe_bridge_port)) != 0) {
@@ -1890,6 +2052,20 @@ static int apply_item(struct omci_gpe *g, struct item *it, int existed,
 			gpe_log(g, m);
 			return -1;
 		}
+		if (g->io.xchg == fd_xchg && db && db->max_frame >= 1518u &&
+		    t->tp_type == 0 && t->tp_pointer < HOST_LAN) {
+			union lan_port_cfg_get_u lcfg;
+
+			memset(&lcfg, 0, sizeof lcfg);
+			lcfg.in.index = t->tp_pointer;
+			if (fd_xchg(g->io.ctx, FIO_LAN_PORT_CFG_GET, &lcfg, sizeof lcfg) == 0 &&
+			    lcfg.out.max_frame_size < db->max_frame) {
+				struct lan_port_cfg set = lcfg.out;
+
+				set.max_frame_size = db->max_frame;
+				(void)fd_xchg(g->io.ctx, FIO_LAN_PORT_CFG_SET, &set, sizeof set);
+			}
+		}
 		if (t->tp_type != 0 || t->tp_pointer > HOST_LAN)
 			return 0;
 		/* The LAN ingress enters the bridge through this BP (interworking 0 =
@@ -1899,6 +2075,7 @@ static int apply_item(struct omci_gpe *g, struct item *it, int existed,
 		e.data.lan_port.interworking_option = 0;
 		e.data.lan_port.interworking_index = b->index;
 		e.data.lan_port.base_queue_index = 0x80u + 8u * t->tp_pointer;
+		e.data.lan_port.queue_marking_mode = 3;
 		e.data.lan_port.default_bit30 = 1;
 		e.data.lan_port.dot1_xstate = 1;
 		if (t->tp_pointer == HOST_LAN)
@@ -1907,11 +2084,20 @@ static int apply_item(struct omci_gpe *g, struct item *it, int existed,
 	}
 	case L_BRIDGE: {
 		const struct f_bridge *f = it->fin;
+		const struct d_bridge *db = it->desc;
 		struct gpe_table_entry e;
 
 		memset(&e, 0, sizeof e);
 		memcpy(&e.data.bridge, &f->t, sizeof f->t);
-		return tbl_set(g, &e, ONU_GPE_BRIDGE_TABLE_ID, f->idx);
+		if (tbl_set(g, &e, ONU_GPE_BRIDGE_TABLE_ID, f->idx) != 0)
+			return -1;
+		if (g->io.xchg == fd_xchg && db) {
+			struct sce_aging_time age;
+
+			age.aging_time = db->aging_time ? db->aging_time : 300u;
+			(void)fd_xchg(g->io.ctx, FIO_GPE_AGING_TIME_SET, &age, sizeof age);
+		}
+		return 0;
 	}
 	case L_GEMTAB: {
 		const struct f_gtab *f = it->fin;
@@ -1923,7 +2109,7 @@ static int apply_item(struct omci_gpe *g, struct item *it, int existed,
 		e.data.ds_gem_port.valid = 1;
 		e.data.ds_gem_port.bridge_port_index0 = f->d.bp;
 		e.data.ds_gem_port.exception_profile = EXC_PROFILE;
-		e.data.ds_gem_port.ingress_color_marking = 1;
+		e.data.ds_gem_port.ingress_color_marking = 3;
 		e.data.ds_gem_port.interworking_option = 6;
 		e.data.ds_gem_port.gem_port_type = f->d.mc;
 		e.data.ds_gem_port.queue_selection_mode = f->d.dsoff >= 0;
@@ -1936,6 +2122,8 @@ static int apply_item(struct omci_gpe *g, struct item *it, int existed,
 			if (tbl_get(g, ONU_GPE_US_GEM_PORT_TABLE_ID, f->gpix, &e) != 0)
 				return -1;
 			e.data.us_gem_port.valid = 1;
+			e.data.us_gem_port.us_gem_meter_enable = 0;
+			e.data.us_gem_port.us_gem_meter_id = 0;
 			e.data.us_gem_port.exception_profile = EXC_PROFILE;
 			e.data.us_gem_port.queue_marking_mode = 1;
 			e.data.us_gem_port.egress_queue_index = (uint32_t)f->d.usq;
@@ -1968,6 +2156,7 @@ static int apply_item(struct omci_gpe *g, struct item *it, int existed,
 		e.data.lan_port.ext_vlan_enable_egress = d->en_out;
 		e.data.lan_port.ext_vlan_index_egress = d->idx_out;
 		e.data.lan_port.ext_vlan_incremental_enable = 1;
+		e.data.lan_port.queue_marking_mode = 3;
 		e.data.lan_port.default_bit30 = 1;
 		e.data.lan_port.dot1_xstate = 1;
 		return tbl_set(g, &e, ONU_GPE_LAN_PORT_TABLE_ID, d->lan);
@@ -2314,8 +2503,16 @@ int omci_gpe_sync(struct omci_gpe *g, const struct omci_mib *m)
 	if (!g || !m)
 		return OMCI_RC_PROCESSING;
 	if (g->st.degraded) {
-		g->st.blocked++;
-		return OMCI_RC_SUCCESS;
+		int64_t now = (g->now ? g->now : mono_ms_)(g->now_ctx);
+
+		if (!g->max_writes || now - g->win_start >= (int64_t)g->window_s * 1000) {
+			g->win_start = now;
+			g->win_writes = 0;
+			g->st.degraded = 0;
+		} else {
+			g->st.blocked++;
+			return OMCI_RC_PROCESSING;
+		}
 	}
 	w = calloc(1, sizeof *w);
 	if (!w)
@@ -2349,7 +2546,7 @@ static int gpe_event(void *ctx, const struct omci_mib *m, int ev, uint16_t cls, 
 	(void)me;
 	if (ev != OMCI_HOOK_RESET) {
 		switch (cls) {
-		case 45: case 47: case 84: case 130: case 171: case 262: case 266: case 268: case 280:
+		case 11: case 45: case 47: case 84: case 130: case 171: case 262: case 266: case 268: case 280: case 281:
 			break;
 		default:
 			return OMCI_RC_SUCCESS;
@@ -2497,4 +2694,30 @@ void omci_gpe_io_fd(struct gpe_io *io_, int *fd_slot)
 {
 	io_->ctx = fd_slot;
 	io_->xchg = fd_xchg;
+}
+
+int omci_gpe_bridge_idx(const struct omci_gpe *g, uint16_t me_id, uint32_t *out)
+{
+	const struct item *it;
+
+	if (!g || !out)
+		return -1;
+	it = have_find((struct omci_gpe *)g, L_BRIDGE, me_id);
+	if (!it || !it->fin)
+		return -1;
+	*out = ((const struct f_bridge *)it->fin)->idx;
+	return 0;
+}
+
+int omci_gpe_bp_idx(const struct omci_gpe *g, uint16_t me_id, uint32_t *out)
+{
+	const struct item *it;
+
+	if (!g || !out)
+		return -1;
+	it = have_find((struct omci_gpe *)g, L_BP, me_id);
+	if (!it || !it->fin)
+		return -1;
+	*out = ((const struct gpe_bridge_port *)it->fin)->index;
+	return 0;
 }

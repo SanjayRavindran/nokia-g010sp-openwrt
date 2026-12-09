@@ -28,7 +28,7 @@ omcid_arb_mode_want() {
 
 start_service() {
 	local line_enable device gpe_apply gpe_max_writes gpe_window lct_uni lct_capture
-	local force_hw_init voice_bp swdl_dir swdl_policy mib_profile INI arb_mode
+	local force_hw_init voice_bp swdl_dir swdl_policy swdl_remote mib_profile INI arb_mode
 
 	config_load omcid
 	config_get mib_profile main mib_profile veip
@@ -59,6 +59,7 @@ start_service() {
 	# as before. With a directory they are dumped there (swdl.c) and the CRC is
 	# checked; Activate/Commit are always rejected, the image is never applied.
 	config_get swdl_dir main swdl_dir ''
+	config_get swdl_remote main swdl_remote ''
 	config_get swdl_policy main swdl_policy reject
 	case "$swdl_policy" in
 	reject|stage_ack) ;;
@@ -98,6 +99,7 @@ start_service() {
 		mkdir -p "$swdl_dir"
 		procd_append_param command --swdl-dir "$swdl_dir"
 	fi
+	[ -n "$swdl_remote" ] && procd_append_param command --swdl-remote "$swdl_remote"
 	[ "$swdl_policy" = stage_ack ] && procd_append_param command --swdl-policy stage_ack
 	procd_append_param command "$INI"
 	procd_set_param respawn 3600 5 5
@@ -394,7 +396,7 @@ omcid_kick_lan_if_force() {
 
 reload_service() {
 	[ -x /etc/init.d/gpon-optic ] && /etc/init.d/gpon-optic reload
-	local lct_capture lct_uni line_enable gpe_apply force_hw_init voice_bp mib_profile want_ini arb_mode swdl_policy words
+	local lct_capture lct_uni line_enable gpe_apply force_hw_init voice_bp mib_profile want_ini arb_mode swdl_policy swdl_remote words
 	local tuple run_cap run_uni run_line run_gpe run_voice action
 
 	config_load omcid
@@ -404,6 +406,7 @@ reload_service() {
 	config_get line_enable main line_enable 0
 	config_get gpe_apply main gpe_apply 0
 	config_get force_hw_init main force_hw_init 0
+	config_get swdl_remote main swdl_remote ''
 	config_get swdl_policy main swdl_policy reject
 	case "$swdl_policy" in
 	reject|stage_ack) ;;
@@ -482,6 +485,18 @@ reload_service() {
 			esac
 			;;
 		esac
+		if [ "$action" != restart ]; then
+			if [ -n "$swdl_remote" ]; then
+				case " $words " in
+				*" --swdl-remote $swdl_remote "*) ;;
+				*) action=restart; logger -t omcid "swdl_remote=$swdl_remote changed; restarting" ;;
+				esac
+			else
+				case " $words " in
+				*" --swdl-remote "*) action=restart; logger -t omcid "swdl_remote cleared; restarting" ;;
+				esac
+			fi
+		fi
 	fi
 	if [ "$action" = restart ]; then
 		logger -t omcid "lct_capture=$lct_capture (running: $run_cap) lct_uni=$lct_uni (running: $run_uni) line_enable=$line_enable (running: $run_line) gpe_apply=$gpe_apply (running: $run_gpe) voice_bp=$voice_bp (running: $run_voice); restarting"

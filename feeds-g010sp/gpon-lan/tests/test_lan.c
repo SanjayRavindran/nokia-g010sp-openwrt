@@ -88,7 +88,7 @@ int main(void)
 	assert(last_pc.duplex_mode == LAN_PHY_MODE_DUPLEX_FULL);
 	assert(last_pc.flow_control_mode == LAN_FLOW_CONTROL_MODE_NONE);
 	assert(last_pc.speed_mode == LAN_MODE_SPEED_1000);
-	assert(last_pc.max_frame_size == 1518);
+	assert(last_pc.max_frame_size == 2000);
 	assert(last_en.index == 3);
 
 	/* repeat run: multiplexer already set, FIO_LAN_INIT must not repeat */

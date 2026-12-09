@@ -190,7 +190,7 @@ static void collect_sample(struct monit_sample *s)
 		    (ls.out.link_status == LAN_PHY_STATUS_10_UP ||
 		     ls.out.link_status == LAN_PHY_STATUS_100_UP ||
 		     ls.out.link_status == LAN_PHY_STATUS_1000_UP ||
-		     (ls.out.link_status == LAN_PHY_STATUS_UNKNOWN && ls.out.uni_port_en)))
+		     ls.out.link_status == LAN_PHY_STATUS_2500_UP))
 			s->sgmii_up = 1;
 		memset(&cap, 0, sizeof cap);
 		if (onu_xio(fd, FIO_GPE_CAPABILITY_GET, &cap, sizeof cap) == 0)
@@ -296,6 +296,7 @@ int main(int argc, char **argv)
 	struct timespec t0, now;
 	char prev_health[16] = "init";
 	unsigned omcid_down_streak = 0;
+	unsigned crit_streak = 0;
 
 	for (i = 1; i < argc; i++) {
 		if (strcmp(argv[i], "--interval") == 0 && i + 1 < argc)
@@ -349,6 +350,17 @@ int main(int argc, char **argv)
 			}
 		} else {
 			omcid_down_streak = 0;
+		}
+		if (cfg.auto_reboot && strcmp(e.health, "critical") == 0) {
+			crit_streak++;
+			if (crit_streak >= 12) {
+				syslog(LOG_EMERG, "persistent critical fault (%us); rebooting",
+				       crit_streak * cfg.interval_s);
+				(void)system("reboot >/dev/null 2>&1");
+				break;
+			}
+		} else {
+			crit_streak = 0;
 		}
 		sleep(cfg.interval_s);
 	}

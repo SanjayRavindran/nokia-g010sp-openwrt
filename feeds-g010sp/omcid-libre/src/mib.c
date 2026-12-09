@@ -179,6 +179,24 @@ static int push_row(struct omci_inst *in, const struct omci_attr *attr, unsigned
 	if (key_len > (int)n)
 		return 0;
 	t = in->table[idx];
+	/* G.988 §9.3.13: Extended VLAN rule (16 B, 8 B filter key) with treatment octets 8..15 all 0xFF deletes the matching rule. */
+	if (key_len == 8 && n == 16) {
+		static const uint8_t del_mark[8] = { 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff };
+		if (memcmp(row + 8, del_mark, 8) == 0) {
+			if (!t)
+				return 1;
+			for (i = 0; i < t->n; i++) {
+				if (memcmp(t->rows[i], row, 8) == 0) {
+					if (i + 1 < t->n)
+						memmove(&t->rows[i], &t->rows[i + 1],
+							(t->n - i - 1u) * sizeof t->rows[0]);
+					t->n--;
+					break;
+				}
+			}
+			return 1;
+		}
+	}
 	if (!t) {
 		t = calloc(1, sizeof *t);
 		if (!t)
@@ -1091,7 +1109,8 @@ static void do_mib_reset(struct omci_mib *m, const struct omci_frame *req, struc
 		return;
 	}
 	mib_reset(m);
-	(void)run_hook(m, OMCI_HOOK_RESET, 2, 0);
+	if (run_hook(m, OMCI_HOOK_RESET, 2, 0) != OMCI_RC_SUCCESS)
+		sink_rec(sink, "mib: reset hook returned error");
 	sink_rec(sink, OMCI_RESET_LINE);
 	sink_rec(sink, OMCI_VOICE_PORT_LINE);
 	result_only(contents, OMCI_RC_SUCCESS);
@@ -1445,6 +1464,16 @@ static void do_set(struct omci_mib *m, const struct omci_frame *req, struct omci
 			int key_len = (req->class_id == 171 && index == 5) ? 8 : -1;
 			stored = push_row(in, &cl->attrs[index], index, parsed.bytes[i],
 					  parsed.len[i], key_len);
+			if (stored && req->class_id == 171 && index == 5 && parsed.len[i] == 16) {
+				char msg[96];
+				snprintf(msg, sizeof msg,
+					 "ME 171 rule: f0=%08x f1=%08x t0=%08x t1=%08x",
+					 omci_be32(parsed.bytes[i]),
+					 omci_be32(parsed.bytes[i] + 4),
+					 omci_be32(parsed.bytes[i] + 8),
+					 omci_be32(parsed.bytes[i] + 12));
+				sink_rec(sink, msg);
+			}
 		} else {
 			stored = set_scalar(in, &cl->attrs[index], index, parsed.bytes[i],
 					    parsed.len[i]);
@@ -1582,6 +1611,15 @@ static void do_create(struct omci_mib *m, const struct omci_frame *req, struct o
 			return;
 		}
 	}
+	/* G.988 9.3.7: ME 79 instances are auto-created/deleted with ME 47 */
+	if (req->class_id == 47 && !find_mut(m, 79, req->instance)) {
+		const struct omci_class *c79 = omci_class_by_id(79);
+		struct parsed_set empty;
+
+		memset(&empty, 0, sizeof empty);
+		if (c79)
+			(void)insert_created(m, c79, req->instance, &empty);
+	}
 	bump_sync(m);
 	omci_record_mutation(cl->apply, 0, 0, 0, sink);
 	result_only(contents, OMCI_RC_SUCCESS);
@@ -1664,6 +1702,8 @@ static void do_delete(struct omci_mib *m, const struct omci_frame *req, struct o
 		result_only(contents, OMCI_RC_PROCESSING);
 		return;
 	}
+	if (req->class_id == 47)
+		(void)delete_inst(m, 79, req->instance);
 	bump_sync(m);
 	omci_record_mutation(cl->apply, 1, 0, 0, sink);
 	result_only(contents, OMCI_RC_SUCCESS);
@@ -1758,8 +1798,19 @@ static void dispatch(struct omci_mib *m, const struct omci_frame *req, struct om
 	case OMCI_MT_GET_CURRENT:
 		do_get_current(m, req, contents);
 		break;
-	case OMCI_MT_REBOOT:
 	case OMCI_MT_TEST:
+		if (req->class_id == 263) {
+			if (!omci_mib_contains(m, req->class_id, req->instance)) {
+				result_only(contents, OMCI_RC_UNKNOWN_INSTANCE);
+				break;
+			}
+			/* ITU-T G.988 §11.2.10 optical self-test (7): acknowledge cleanly */
+			result_only(contents, req->contents[0] == 7 ? OMCI_RC_SUCCESS : OMCI_RC_PARAMETER);
+		} else {
+			result_only(contents, OMCI_RC_NOT_SUPPORTED);
+		}
+		break;
+	case OMCI_MT_REBOOT:
 	case OMCI_MT_TEST_RESULT:
 	case OMCI_MT_SET_TABLE:
 		result_only(contents, OMCI_RC_NOT_SUPPORTED);
@@ -1780,6 +1831,24 @@ void omci_mib_set_swdl_policy(struct omci_mib *m, enum omci_swdl_policy policy)
 {
 	if (m)
 		omci_swdl_set_policy(&m->swdl, policy);
+}
+
+int omci_mib_set_swdl_remote(struct omci_mib *m, const char *host_port)
+{
+	return m ? omci_swdl_set_remote(&m->swdl, host_port) : -1;
+}
+
+void omci_mib_swdl_stats(const struct omci_mib *m, uint32_t *count,
+			 uint32_t *last_bytes, int *last_crc_ok)
+{
+	if (!m)
+		return;
+	if (count)
+		*count = m->swdl.completed_count;
+	if (last_bytes)
+		*last_bytes = m->swdl.last_bytes;
+	if (last_crc_ok)
+		*last_crc_ok = m->swdl.last_crc_ok;
 }
 
 void omci_mib_set_pm_io(struct omci_mib *m, const struct omci_pm_io *io)
@@ -1837,6 +1906,29 @@ int omci_handle_frame(struct omci_mib *m, const uint8_t *raw, size_t len,
 	resp.class_id = req.class_id;
 	resp.instance = req.instance;
 	dispatch(m, &req, sink, resp.contents);
+	{
+		uint8_t act = omci_action(req.message_type);
+
+		switch (act) {
+		case OMCI_MT_CREATE:
+		case OMCI_MT_DELETE:
+		case OMCI_MT_SET:
+		case OMCI_MT_MIB_RESET:
+		case OMCI_MT_TEST:
+		case OMCI_MT_START_SW_DOWNLOAD:
+		case OMCI_MT_END_SW_DOWNLOAD:
+		case OMCI_MT_ACTIVATE_SW:
+		case OMCI_MT_COMMIT_SW:
+		case OMCI_MT_SYNC_TIME:
+		case OMCI_MT_REBOOT:
+		case OMCI_MT_SET_TABLE:
+			omci_swdl_emit_event(&m->swdl, act, req.class_id,
+					     req.instance, req.tci,
+					     resp.contents[0], req.contents,
+					     resp.contents);
+			break;
+		}
+	}
 	omci_encode(&resp, ig, out);
 	return 1;
 }

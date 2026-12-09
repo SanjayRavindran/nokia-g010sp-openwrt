@@ -630,6 +630,12 @@ enum optic_errorcode goi_ext_status_get ( struct optic_device *p_dev,
 	case OPTIC_BOSA:
 	case OPTIC_BOSA_2:
 		param->loss_of_signal = irq->signal_lost;
+		if (!irq->signal_lost) {
+			if (optic_ll_rx_lol_get(&lol) == OPTIC_STATUS_OK)
+				irq->rx_lock_lost = lol;
+		} else {
+			irq->rx_lock_lost = true;
+		}
 		param->loss_of_lock = irq->rx_lock_lost;
 		break;
 	default:
@@ -664,10 +670,10 @@ enum optic_errorcode goi_lts_cfg_set ( struct optic_device *p_dev,
 	config->lts_enable = param->enable;
 
 	for (i=0; i<(param->pattern_length+3)/4; i++) {
-		pattern[i] = (param->pattern[i+0] << 24) |
-			     (param->pattern[i+1] << 16) |
-			     (param->pattern[i+2] << 8) |
-			     (param->pattern[i+3]);
+		pattern[i] = (param->pattern[i*4 + 0] << 24) |
+			     (param->pattern[i*4 + 1] << 16) |
+			     (param->pattern[i*4 + 2] << 8) |
+			     (param->pattern[i*4 + 3]);
 	}
 
 	return optic_ll_gtc_pattern_config_set ( OPTIC_PATTERNMODE_LTS,

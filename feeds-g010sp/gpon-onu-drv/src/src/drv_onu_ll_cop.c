@@ -723,21 +723,24 @@ enum cop_errorcode cop_message_send(const struct cop_message *message)
  */
 enum cop_errorcode cop_message_receive(struct cop_message *message)
 {
-	uint32_t i;
-	uint32_t len, is_tracepacket = false;
+	uint32_t i, rx_words, copy_words;
+	uint32_t len, eop = 0, is_tracepacket = false;
 	uint32_t temp0, temp1;
+	uint32_t buf[ONU_GPE_COP_DATASIZE_MAX + 4];
 
 #ifdef INCLUDE_COP_DEBUG
-	uint32_t cop_id, thread_id, table_id, index;
+	uint32_t cop_id = 0, thread_id, table_id, index;
 	enum cop_errorcode ret;
 #endif
 
-	if (message->response_length > ONU_GPE_COP_DATASIZE_MAX)
+	if (message->response_length > ONU_GPE_COP_DATASIZE_MAX ||
+	    message->response_length < LINKC2_HEADER_SIZE)
 		return COP_STATUS_ERR;
 
+	rx_words = 0;
 	do {
-		/* wait for number of 64 bit words */
-		i=0;
+		/* wait for at least one 64-bit word */
+		i = 0;
 		do {
 			len = link_r32_table(len, port[2]);
 			if (i >= LINK_TIMEOUT) {
@@ -745,86 +748,75 @@ enum cop_errorcode cop_message_receive(struct cop_message *message)
 				return COP_STATUS_TIMEOUT;
 			}
 			i++;
+		} while (((len & LINK_LEN_LENR_MASK) >> LINK_LEN_LENR_OFFSET) < 1U);
 
-		} while (((len & LINK_LEN_LENR_MASK) >> LINK_LEN_LENR_OFFSET) <
-						   message->response_length/2U);
-
+		eop = (link_r32_table(ctrl, port[2]) & LINK_CTRL_EOP) != 0;
 		temp0 = link_r32_table(data0, port[2]);
 		temp1 = link_r32_table(data1, port[2]);
+
 #ifdef INCLUDE_COP_DEBUG
-		cop_id = ((temp1 >> ONU_GPE_COP_COPID_POS) & ONU_GPE_COP_COPID_MSK);
-		thread_id = ((temp1 >> ONU_GPE_COP_TID_POS) & ONU_GPE_COP_TID_MSK);
-		table_id = ((temp1 >> ONU_GPE_COP_TABLE_POS) & ONU_GPE_COP_TABLE_MSK);
-		index = ((temp1 >> ONU_GPE_COP_INDEX_POS) & ONU_GPE_COP_INDEX_MSK);
+		if (rx_words == 0) {
+			cop_id = ((temp1 >> ONU_GPE_COP_COPID_POS) & ONU_GPE_COP_COPID_MSK);
+			thread_id = ((temp1 >> ONU_GPE_COP_TID_POS) & ONU_GPE_COP_TID_MSK);
+			table_id = ((temp1 >> ONU_GPE_COP_TABLE_POS) & ONU_GPE_COP_TABLE_MSK);
+			index = ((temp1 >> ONU_GPE_COP_INDEX_POS) & ONU_GPE_COP_INDEX_MSK);
+			(void)table_id;
+			(void)index;
 
-		/* check for tracing response */
-		if (thread_id == TID_CPU32) {
+			/* check for tracing response */
+			if (thread_id == TID_CPU32) {
+				ret = cop_debug_receive(temp0, temp1);
+				if (ret)
+					return ret;
 
-			ret = cop_debug_receive(temp0, temp1);
-			if (ret)
-				return ret;
+				cop_debug_step(1 << cop_id);
 
-			cop_debug_step(1 << cop_id);
-
-			is_tracepacket = true;
-
-		} else {
-			is_tracepacket = false;
+				is_tracepacket = true;
+				eop = 0;
+				continue;
+			}
 		}
 #endif
+		is_tracepacket = false;
 
-	} while (is_tracepacket);
-
-	if (message->response_length == 2) {
-		/* single word */
-		message->data[0]    = temp0;
-		message->command[0] = temp1;
-
-#ifdef ONU_COP_DEBUG_LL
-		ONU_DEBUG_MSG(LINK2
-			"rec     %08x (cop_id=%d table_id=%d, "
-			"index=%d, error=%d, result=%d, nil=%d)",
-			   message->command[0], cop_id, table_id, index,
-			   (message->command[0] >> ONU_GPE_COP_ERR_POS) &
-							ONU_GPE_COP_ERR_MSK,
-			   (message->command[0] >> ONU_GPE_COP_RESULT_POS) &
-							ONU_GPE_COP_RESULT_MSK,
-			   (message->command[0] >> ONU_GPE_COP_NIL_POS) &
-							ONU_GPE_COP_NIL_MSK);
-		ONU_DEBUG_MSG(LINK2 "rec     %08x ", message->data[0]);
-#endif /* ONU_COP_DEBUG_LL */
-	} else {
-		/* first word */
-		message->command[1] = temp0;
-		message->command[0] = temp1;
-
-#ifdef ONU_COP_DEBUG_LL
-		ONU_DEBUG_MSG(LINK2
-			"rec     %08x (cop_id=%d table_id=%d, "
-			"index=%d, error=%d, result=%d, nil=%d)",
-			   message->command[0], cop_id, table_id, index,
-			   (message->command[0] >> ONU_GPE_COP_ERR_POS) &
-							ONU_GPE_COP_ERR_MSK,
-			   (message->command[0] >> ONU_GPE_COP_RESULT_POS) &
-							ONU_GPE_COP_RESULT_MSK,
-			   (message->command[0] >> ONU_GPE_COP_NIL_POS) &
-			   	   	   	    ONU_GPE_COP_NIL_MSK);
-		ONU_DEBUG_MSG(LINK2 "rec     %08x ", message->command[1]);
-#endif /* ONU_COP_DEBUG_LL */
-
-		/* other words */
-		for (i=0; i < (uint32_t)(message->response_length-2); i+=2) {
-			message->data[i+0] = link_r32_table(data0, port[2]);
-			message->data[i+1] = link_r32_table(data1, port[2]);
-
-#ifdef ONU_COP_DEBUG_LL
-			ONU_DEBUG_MSG(LINK2 "rec     %08x ", message->data[i+0]);
-			ONU_DEBUG_MSG(LINK2 "rec     %08x ", message->data[i+1]);
-#endif /* ONU_COP_DEBUG_LL */
+		if (rx_words + 2U > (uint32_t)(sizeof(buf) / sizeof(buf[0]))) {
+			ONU_DEBUG_ERR(LINK2 "wrong packet length %u", rx_words + 2U);
+			return COP_STATUS_ERR_FLUSH;
 		}
+		buf[rx_words + 0] = temp0;
+		buf[rx_words + 1] = temp1;
+		rx_words += 2U;
+	} while (is_tracepacket || !eop);
+
+	if (rx_words > ONU_GPE_COP_DATASIZE_MAX + 2U) {
+		ONU_DEBUG_ERR(LINK2 "wrong packet length %u", rx_words);
+		return COP_STATUS_ERR_FLUSH;
+	}
+
+	if (rx_words != message->response_length &&
+	    !(rx_words == 2U &&
+	      ((buf[1] & LINKC2_ERR_MASK) != 0 ||
+	       (buf[1] & LINKC2_RES_MASK) == 0))) {
+		ONU_DEBUG_ERR(LINK2 "expected vs. received resp len %u/%u",
+			      message->response_length, rx_words);
+	}
+
+	if (rx_words == 2U) {
+		message->data[0]    = buf[0];
+		message->command[0] = buf[1];
+		message->command[1] = 0;
+	} else {
+		message->command[1] = buf[0];
+		message->command[0] = buf[1];
+		copy_words = rx_words - 2U;
+		if (copy_words > (uint32_t)(message->response_length - 2U))
+			copy_words = (uint32_t)(message->response_length - 2U);
+		for (i = 0; i < copy_words; i++)
+			message->data[i] = buf[i + 2U];
 	}
 
 #ifdef INCLUDE_COP_DEBUG
+	cop_id = ((buf[1] >> ONU_GPE_COP_COPID_POS) & ONU_GPE_COP_COPID_MSK);
 	if (cop_debug_get(cop_id) == true) {
 
 		/* we do not assume to get a debug message */
@@ -836,7 +828,7 @@ enum cop_errorcode cop_message_receive(struct cop_message *message)
 			cop_debug_step(1 << cop_id);
 
 			/* wait for last 5 debug words */
-			ret = cop_debug_receive(temp0, temp1);
+			ret = cop_debug_receive(buf[0], buf[1]);
 			if (ret)
 				return ret;
 		}
@@ -1345,6 +1337,7 @@ enum cop_errorcode cop_message(struct cop_message *message)
 
 	errorcode = cop_message_receive(message);
 	if (errorcode != COP_STATUS_OK) {
+		link_w32_table(LINK_CTRL_RSR, ctrl, port[2]);
 		ONU_DEBUG_ERR(LINK2 "receive failed, return is %i", errorcode);
 		goto COP_MESSAGE_ERROR;
 	}
@@ -1511,6 +1504,8 @@ enum cop_errorcode cop_table_entry_add(	struct gpe_table_entry *entry,
 	uint32_t command;
 	uint32_t key_words, start, wordsize, tabletype, filling = 0;
 	uint32_t *srcdatapnt;
+
+	reset_message_data(&message);
 
 	tabletype = cop_tbl_cfg[entry->instance*8 + entry->id].type;
 
@@ -1875,7 +1870,8 @@ enum cop_errorcode cop_table_entry_searchr(struct gpe_table_entry *entry,
 		ONU_DEBUG_MSG(COP "using bugfix for errata no2");
 	}
 
-	if (cop_tbl_cfg[entry->instance*8 + entry->id].entry_width == 64 &&
+	if (is_falcon_chip_a1x() &&
+	    cop_tbl_cfg[entry->instance*8 + entry->id].entry_width == 64 &&
 	    key_len == 32 ) {
 
 			ONU_DEBUG_ERR(COP "bugfix for errata no1 required "
@@ -2078,6 +2074,11 @@ enum cop_errorcode cop_table_entry_exec(struct gpe_table_entry *entry,
 
 	if (instruction_id >= ONU_GPE_ALL_COP_LABEL_MAX)
 		return COP_STATUS_INVALID_INDEX;
+	if (labelmapping[instruction_id].label_name[0] == '\0') {
+		ONU_DEBUG_ERR(COP "unmapped exec instruction_id %u",
+			      instruction_id);
+		return COP_STATUS_ERR;
+	}
 	tabletype = cop_tbl_cfg[entry->instance*8 + entry->id].type;
 	instruction = labelmapping[instruction_id].func_addr;
 

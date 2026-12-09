@@ -18,7 +18,7 @@ run_setup() {
 	config_load gpon_lan
 	config_get uni main uni 3
 	config_get netdev main netdev lct0
-	config_get max_frame main max_frame 1518
+	config_get max_frame main max_frame 2000
 	config_get speed main speed 1000
 	config_get wait main wait 120
 

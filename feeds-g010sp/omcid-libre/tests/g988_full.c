@@ -184,7 +184,7 @@ static int fake_gpe_xchg(void *ctx, unsigned long cmd, void *data, size_t len)
 static void test_pm_and_catalog(void)
 {
 	struct omci_mib *m;
-	struct omci_pm_io pio = { mock_pm_ioctl, NULL };
+	struct omci_pm_io pio = { mock_pm_ioctl, NULL, NULL };
 	struct omci_frame resp;
 	uint8_t c[OMCI_CONTENTS_LEN] = {0};
 	char err[128] = {0};
@@ -319,10 +319,56 @@ static void test_metering_and_swdl_stage_ack(void)
 	omci_mib_free(m);
 }
 
+static void test_me79_and_me292(void)
+{
+	struct omci_mib *m;
+	struct omci_frame resp;
+	uint8_t c[OMCI_CONTENTS_LEN] = {0};
+
+	m = omci_mib_new();
+	assert(m != NULL);
+
+	/* Creating ME 47 auto-creates paired ME 79 */
+	assert(send_omci(m, OMCI_MT_CREATE, 47, 0x0001, c, &resp) == 0);
+	assert(resp.contents[0] == OMCI_RC_SUCCESS);
+	memset(c, 0, sizeof c);
+	omci_put_be16(c, omci_mask_bit(0)); /* attr 0 */
+	c[2] = 1;
+	assert(send_omci(m, OMCI_MT_SET, 79, 0x0001, c, &resp) == 0);
+	assert(resp.contents[0] == OMCI_RC_SUCCESS);
+	memset(c, 0, sizeof c);
+	assert(send_omci(m, OMCI_MT_DELETE, 47, 0x0001, c, &resp) == 0);
+	assert(resp.contents[0] == OMCI_RC_SUCCESS);
+	omci_put_be16(c, omci_mask_bit(0));
+	c[2] = 1;
+	assert(send_omci(m, OMCI_MT_SET, 79, 0x0001, c, &resp) == 0);
+	assert(resp.contents[0] == OMCI_RC_UNKNOWN_INSTANCE);
+
+	/* ME 292 CREATE / GET / GET_CURRENT / DELETE */
+	memset(c, 0, sizeof c);
+	omci_put_be16(c, 0x0001); /* threshold data ID */
+	assert(send_omci(m, OMCI_MT_CREATE, 292, 0x0101, c, &resp) == 0);
+	assert(resp.contents[0] == OMCI_RC_SUCCESS);
+	memset(c, 0, sizeof c);
+	omci_put_be16(c, omci_mask_bit(1)); /* threshold data ID attr 1 */
+	assert(send_omci(m, OMCI_MT_GET, 292, 0x0101, c, &resp) == 0);
+	assert(resp.contents[0] == OMCI_RC_SUCCESS);
+	memset(c, 0, sizeof c);
+	omci_put_be16(c, omci_mask_bit(2)); /* EAPOL frames RX counter */
+	assert(send_omci(m, OMCI_MT_GET_CURRENT, 292, 0x0101, c, &resp) == 0);
+	assert(resp.contents[0] == OMCI_RC_SUCCESS);
+	memset(c, 0, sizeof c);
+	assert(send_omci(m, OMCI_MT_DELETE, 292, 0x0101, c, &resp) == 0);
+	assert(resp.contents[0] == OMCI_RC_SUCCESS);
+
+	omci_mib_free(m);
+}
+
 int main(void)
 {
 	test_pm_and_catalog();
 	test_metering_and_swdl_stage_ack();
+	test_me79_and_me292();
 	printf("g988_full: ok\n");
 	return 0;
 }

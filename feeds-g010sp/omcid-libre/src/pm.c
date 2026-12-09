@@ -58,15 +58,17 @@ int omci_pm_is_pm_class(uint16_t class_id)
 {
 	switch (class_id) {
 	case 24:
-	case 50:
 	case 51:
+	case 52:
 	case 89:
+	case 292:
 	case 296:
 	case 312:
 	case 321:
 	case 322:
 	case 334:
 	case 341:
+	case 425:
 		return 1;
 	default:
 		return 0;
@@ -129,22 +131,26 @@ int omci_pm_refresh(struct omci_mib *m, uint16_t class_id, uint16_t me_id,
 		}
 		return 0;
 	}
-	case 50: {
+	case 51: {
 		union gpe_bridge_counter_get_u bu;
+		uint32_t bidx = (uint32_t)(me_id & 0x7u);
 
+		(void)omci_gpe_bridge_idx(io->gpe, me_id, &bidx);
 		memset(&bu, 0, sizeof(bu));
-		bu.in.bridge_index = (uint32_t)(me_id & 0x7u);
+		bu.in.bridge_index = bidx;
 		bu.in.curr = 1;
 		if (io->ioctl_fn(io->ctx, FIO_GPE_BRIDGE_COUNTER_GET, &bu, sizeof(bu)) != 0)
 			return -1;
 		put_u32_attr(m, class_id, me_id, 2, bu.out.cnt_val.learning_discard);
 		return 0;
 	}
-	case 51: {
+	case 52: {
 		union gpe_bridge_port_counter_get_u bpu;
+		uint32_t bpidx = (uint32_t)(me_id & 0x3fu);
 
+		(void)omci_gpe_bp_idx(io->gpe, me_id, &bpidx);
 		memset(&bpu, 0, sizeof(bpu));
-		bpu.in.index = (uint32_t)(me_id & 0x3fu);
+		bpu.in.index = bpidx;
 		bpu.in.curr = 1;
 		if (io->ioctl_fn(io->ctx, FIO_GPE_BRIDGE_PORT_COUNTER_GET, &bpu, sizeof(bpu)) != 0)
 			return -1;
@@ -153,6 +159,34 @@ int omci_pm_refresh(struct omci_mib *m, uint16_t class_id, uint16_t me_id,
 		put_u32_attr(m, class_id, me_id, 4, 0);
 		put_u32_attr(m, class_id, me_id, 5, bpu.out.val.ibp_good + bpu.out.val.ibp_discard);
 		put_u32_attr(m, class_id, me_id, 6, bpu.out.val.ibp_discard + bpu.out.val.ebp_discard);
+		return 0;
+	}
+	case 425: {
+		union lan_counter_get_u lu;
+
+		memset(&lu, 0, sizeof(lu));
+		lu.in.index = resolve_lan_port(me_id);
+		lu.in.curr = 1;
+		if (io->ioctl_fn(io->ctx, FIO_LAN_COUNTER_GET, &lu, sizeof(lu)) != 0)
+			return -1;
+		{
+			struct lan_cnt_val lv = lu.out.val;
+			const struct ictrll_counter *rx = &lv.rx;
+			put_u64_attr(m, class_id, me_id, 2, rx->buffer_overflow);
+			put_u64_attr(m, class_id, me_id, 3, rx->rx_bytes);
+			put_u64_attr(m, class_id, me_id, 4, rx->rx_frames);
+			put_u64_attr(m, class_id, me_id, 5, lv.sce.rx_bc_frames);
+			put_u64_attr(m, class_id, me_id, 6, lv.sce.rx_mc_frames);
+			put_u64_attr(m, class_id, me_id, 7, lv.mac.rx_fcs_err);
+			put_u64_attr(m, class_id, me_id, 8, rx->rx_undersized_frames);
+			put_u64_attr(m, class_id, me_id, 9, rx->rx_oversized_frames);
+			put_u64_attr(m, class_id, me_id, 10, rx->rx64);
+			put_u64_attr(m, class_id, me_id, 11, rx->rx65);
+			put_u64_attr(m, class_id, me_id, 12, rx->rx128);
+			put_u64_attr(m, class_id, me_id, 13, rx->rx256);
+			put_u64_attr(m, class_id, me_id, 14, rx->rx512);
+			put_u64_attr(m, class_id, me_id, 15, rx->rx1024);
+		}
 		return 0;
 	}
 	case 321:
@@ -216,6 +250,8 @@ int omci_pm_refresh(struct omci_mib *m, uint16_t class_id, uint16_t me_id,
 		put_u16_attr(m, class_id, me_id, 6, gu.out.val.fec_words_corr > 0 ? 1u : 0u);
 		return 0;
 	}
+	case 292:
+		return 0;
 	case 341: {
 		union gpe_gem_counter_get_u gcu;
 		union gpe_gem_port_get_u gpu;

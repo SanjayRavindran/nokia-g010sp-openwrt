@@ -366,7 +366,7 @@ static const struct omci_attr A281[] = {
     { 1, OMCI_KIND_INT, OMCI_F_R },
     { 2, OMCI_KIND_INT, OMCI_F_R | OMCI_F_C | OMCI_F_W },
     { 1, OMCI_KIND_INT, OMCI_F_R | OMCI_F_C | OMCI_F_W },
-    { 24, OMCI_KIND_TABLE, OMCI_F_R | OMCI_F_W },
+    { 12, OMCI_KIND_TABLE, OMCI_F_R | OMCI_F_W },
     { 24, OMCI_KIND_TABLE, OMCI_F_R | OMCI_F_W },
 };
 _Static_assert(sizeof(A281) / sizeof(A281[0]) == 10, "A281");
@@ -501,46 +501,52 @@ static const struct omci_attr A24[] = {
 };
 _Static_assert(sizeof(A24) / sizeof(A24[0]) == 16, "A24");
 
-/* ME 50: MAC bridge PM history data (G.988 9.3.2) */
-static const struct omci_attr A50[] = {
-    { 1, OMCI_KIND_INT, OMCI_F_R | OMCI_F_NOUP },
-    { 2, OMCI_KIND_INT, OMCI_F_R | OMCI_F_C | OMCI_F_W },
-    { 4, OMCI_KIND_INT, OMCI_F_R | OMCI_F_NOUP },
+/* ME 49: MAC bridge port filter table data (G.988 9.3.6) */
+static const struct omci_attr A49[] = {
+    { 8, OMCI_KIND_TABLE, OMCI_F_R | OMCI_F_W },
 };
-_Static_assert(sizeof(A50) / sizeof(A50[0]) == 3, "A50");
+_Static_assert(sizeof(A49) / sizeof(A49[0]) == 1, "A49");
 
-/* ME 51: MAC bridge port PM history data (G.988 9.3.5) */
+/* ME 50: MAC bridge port bridge table data (G.988 9.3.8) */
+static const struct omci_attr A50[] = {
+    { 8, OMCI_KIND_TABLE, OMCI_F_R },
+};
+_Static_assert(sizeof(A50) / sizeof(A50[0]) == 1, "A50");
+
+/* ME 51: MAC bridge PM history data (G.988 9.3.2) */
 static const struct omci_attr A51[] = {
     { 1, OMCI_KIND_INT, OMCI_F_R | OMCI_F_NOUP },
     { 2, OMCI_KIND_INT, OMCI_F_R | OMCI_F_C | OMCI_F_W },
     { 4, OMCI_KIND_INT, OMCI_F_R | OMCI_F_NOUP },
-    { 4, OMCI_KIND_INT, OMCI_F_R | OMCI_F_NOUP },
-    { 4, OMCI_KIND_INT, OMCI_F_R | OMCI_F_NOUP },
-    { 4, OMCI_KIND_INT, OMCI_F_R | OMCI_F_NOUP },
-    { 4, OMCI_KIND_INT, OMCI_F_R | OMCI_F_NOUP },
 };
-_Static_assert(sizeof(A51) / sizeof(A51[0]) == 7, "A51");
+_Static_assert(sizeof(A51) / sizeof(A51[0]) == 3, "A51");
 
-/* ME 52: MAC bridge port filter pre-assign table (G.988 9.3.7) */
+/* ME 52: MAC bridge port PM history data (G.988 9.3.5) */
 static const struct omci_attr A52[] = {
-    { 1, OMCI_KIND_INT, OMCI_F_R | OMCI_F_W },
-    { 1, OMCI_KIND_INT, OMCI_F_R | OMCI_F_W },
-    { 1, OMCI_KIND_INT, OMCI_F_R | OMCI_F_W },
-    { 1, OMCI_KIND_INT, OMCI_F_R | OMCI_F_W },
-    { 1, OMCI_KIND_INT, OMCI_F_R | OMCI_F_W },
-    { 1, OMCI_KIND_INT, OMCI_F_R | OMCI_F_W },
-    { 1, OMCI_KIND_INT, OMCI_F_R | OMCI_F_W },
-    { 1, OMCI_KIND_INT, OMCI_F_R | OMCI_F_W },
-    { 1, OMCI_KIND_INT, OMCI_F_R | OMCI_F_W },
-    { 1, OMCI_KIND_INT, OMCI_F_R | OMCI_F_W },
+    { 1, OMCI_KIND_INT, OMCI_F_R | OMCI_F_NOUP },
+    { 2, OMCI_KIND_INT, OMCI_F_R | OMCI_F_C | OMCI_F_W },
+    { 4, OMCI_KIND_INT, OMCI_F_R | OMCI_F_NOUP },
+    { 4, OMCI_KIND_INT, OMCI_F_R | OMCI_F_NOUP },
+    { 4, OMCI_KIND_INT, OMCI_F_R | OMCI_F_NOUP },
+    { 4, OMCI_KIND_INT, OMCI_F_R | OMCI_F_NOUP },
+    { 4, OMCI_KIND_INT, OMCI_F_R | OMCI_F_NOUP },
 };
-_Static_assert(sizeof(A52) / sizeof(A52[0]) == 10, "A52");
+_Static_assert(sizeof(A52) / sizeof(A52[0]) == 7, "A52");
 
-/* ME 79: MAC bridge port filter table data (G.988 9.3.6) */
+/* ME 79: MAC bridge port filter pre-assign table (G.988 9.3.7) */
 static const struct omci_attr A79[] = {
-    { 8, OMCI_KIND_TABLE, OMCI_F_R | OMCI_F_W },
+    { 1, OMCI_KIND_INT, OMCI_F_R | OMCI_F_W },
+    { 1, OMCI_KIND_INT, OMCI_F_R | OMCI_F_W },
+    { 1, OMCI_KIND_INT, OMCI_F_R | OMCI_F_W },
+    { 1, OMCI_KIND_INT, OMCI_F_R | OMCI_F_W },
+    { 1, OMCI_KIND_INT, OMCI_F_R | OMCI_F_W },
+    { 1, OMCI_KIND_INT, OMCI_F_R | OMCI_F_W },
+    { 1, OMCI_KIND_INT, OMCI_F_R | OMCI_F_W },
+    { 1, OMCI_KIND_INT, OMCI_F_R | OMCI_F_W },
+    { 1, OMCI_KIND_INT, OMCI_F_R | OMCI_F_W },
+    { 1, OMCI_KIND_INT, OMCI_F_R | OMCI_F_W },
 };
-_Static_assert(sizeof(A79) / sizeof(A79[0]) == 1, "A79");
+_Static_assert(sizeof(A79) / sizeof(A79[0]) == 10, "A79");
 
 /* ME 89: Ethernet PM history data 2 (G.988 9.5.3) */
 static const struct omci_attr A89[] = {
@@ -549,6 +555,36 @@ static const struct omci_attr A89[] = {
     { 4, OMCI_KIND_INT, OMCI_F_R | OMCI_F_NOUP },
 };
 _Static_assert(sizeof(A89) / sizeof(A89[0]) == 3, "A89");
+
+/* ME 272: GAL Ethernet profile (G.988 9.2.7) */
+static const struct omci_attr A272[] = {
+    { 2, OMCI_KIND_INT, OMCI_F_R | OMCI_F_C | OMCI_F_W },
+};
+_Static_assert(sizeof(A272) / sizeof(A272[0]) == 1, "A272");
+
+/* ME 273: Threshold data 1 (G.988 9.12.1) */
+static const struct omci_attr A273[] = {
+    { 4, OMCI_KIND_INT, OMCI_F_R | OMCI_F_C | OMCI_F_W },
+    { 4, OMCI_KIND_INT, OMCI_F_R | OMCI_F_C | OMCI_F_W },
+    { 4, OMCI_KIND_INT, OMCI_F_R | OMCI_F_C | OMCI_F_W },
+    { 4, OMCI_KIND_INT, OMCI_F_R | OMCI_F_C | OMCI_F_W },
+    { 4, OMCI_KIND_INT, OMCI_F_R | OMCI_F_C | OMCI_F_W },
+    { 4, OMCI_KIND_INT, OMCI_F_R | OMCI_F_C | OMCI_F_W },
+    { 4, OMCI_KIND_INT, OMCI_F_R | OMCI_F_C | OMCI_F_W },
+};
+_Static_assert(sizeof(A273) / sizeof(A273[0]) == 7, "A273");
+
+/* ME 274: Threshold data 2 (G.988 9.12.2) */
+static const struct omci_attr A274[] = {
+    { 4, OMCI_KIND_INT, OMCI_F_R | OMCI_F_C | OMCI_F_W },
+    { 4, OMCI_KIND_INT, OMCI_F_R | OMCI_F_C | OMCI_F_W },
+    { 4, OMCI_KIND_INT, OMCI_F_R | OMCI_F_C | OMCI_F_W },
+    { 4, OMCI_KIND_INT, OMCI_F_R | OMCI_F_C | OMCI_F_W },
+    { 4, OMCI_KIND_INT, OMCI_F_R | OMCI_F_C | OMCI_F_W },
+    { 4, OMCI_KIND_INT, OMCI_F_R | OMCI_F_C | OMCI_F_W },
+    { 4, OMCI_KIND_INT, OMCI_F_R | OMCI_F_C | OMCI_F_W },
+};
+_Static_assert(sizeof(A274) / sizeof(A274[0]) == 7, "A274");
 
 /* ME 280: Traffic descriptor (G.988 9.2.10) */
 static const struct omci_attr A280[] = {
@@ -575,6 +611,23 @@ static const struct omci_attr A290[] = {
     { 1, OMCI_KIND_INT, OMCI_F_R },
 };
 _Static_assert(sizeof(A290) / sizeof(A290[0]) == 8, "A290");
+
+/* ME 292: Dot1X PM history data (G.988 9.3.16) */
+static const struct omci_attr A292[] = {
+    { 1, OMCI_KIND_INT, OMCI_F_R | OMCI_F_NOUP },
+    { 2, OMCI_KIND_INT, OMCI_F_R | OMCI_F_C | OMCI_F_W },
+    { 4, OMCI_KIND_INT, OMCI_F_R | OMCI_F_NOUP },
+    { 4, OMCI_KIND_INT, OMCI_F_R | OMCI_F_NOUP },
+    { 4, OMCI_KIND_INT, OMCI_F_R | OMCI_F_NOUP },
+    { 4, OMCI_KIND_INT, OMCI_F_R | OMCI_F_NOUP },
+    { 4, OMCI_KIND_INT, OMCI_F_R | OMCI_F_NOUP },
+    { 4, OMCI_KIND_INT, OMCI_F_R | OMCI_F_NOUP },
+    { 4, OMCI_KIND_INT, OMCI_F_R | OMCI_F_NOUP },
+    { 4, OMCI_KIND_INT, OMCI_F_R | OMCI_F_NOUP },
+    { 4, OMCI_KIND_INT, OMCI_F_R | OMCI_F_NOUP },
+    { 4, OMCI_KIND_INT, OMCI_F_R | OMCI_F_NOUP },
+};
+_Static_assert(sizeof(A292) / sizeof(A292[0]) == 12, "A292");
 
 /* ME 296: Ethernet PM history data 3 (G.988 9.5.4) */
 static const struct omci_attr A296[] = {
@@ -707,6 +760,27 @@ static const struct omci_attr A341[] = {
 };
 _Static_assert(sizeof(A341) / sizeof(A341[0]) == 7, "A341");
 
+/* ME 425: Ethernet frame extended PM 64-bit (G.988 9.3.35) */
+static const struct omci_attr A425[] = {
+    { 1, OMCI_KIND_INT, OMCI_F_R | OMCI_F_NOUP },
+    { 16, OMCI_KIND_OCTETS, OMCI_F_R | OMCI_F_C | OMCI_F_W },
+    { 8, OMCI_KIND_INT, OMCI_F_R | OMCI_F_NOUP },
+    { 8, OMCI_KIND_INT, OMCI_F_R | OMCI_F_NOUP },
+    { 8, OMCI_KIND_INT, OMCI_F_R | OMCI_F_NOUP },
+    { 8, OMCI_KIND_INT, OMCI_F_R | OMCI_F_NOUP },
+    { 8, OMCI_KIND_INT, OMCI_F_R | OMCI_F_NOUP },
+    { 8, OMCI_KIND_INT, OMCI_F_R | OMCI_F_NOUP },
+    { 8, OMCI_KIND_INT, OMCI_F_R | OMCI_F_NOUP },
+    { 8, OMCI_KIND_INT, OMCI_F_R | OMCI_F_NOUP },
+    { 8, OMCI_KIND_INT, OMCI_F_R | OMCI_F_NOUP },
+    { 8, OMCI_KIND_INT, OMCI_F_R | OMCI_F_NOUP },
+    { 8, OMCI_KIND_INT, OMCI_F_R | OMCI_F_NOUP },
+    { 8, OMCI_KIND_INT, OMCI_F_R | OMCI_F_NOUP },
+    { 8, OMCI_KIND_INT, OMCI_F_R | OMCI_F_NOUP },
+    { 8, OMCI_KIND_INT, OMCI_F_R | OMCI_F_NOUP },
+};
+_Static_assert(sizeof(A425) / sizeof(A425[0]) == 16, "A425");
+
 static const struct omci_class CLASSES[] = {
     { 2, "ONU data", A2, (uint8_t)(sizeof(A2) / sizeof(A2[0])), 0, 0, 0, OMCI_APPLY_NONE },
     { 5, "Cardholder", A5, (uint8_t)(sizeof(A5) / sizeof(A5[0])), 0, 0, 0, OMCI_APPLY_NONE },
@@ -716,10 +790,11 @@ static const struct omci_class CLASSES[] = {
     { 24, "Ethernet PM history data", A24, (uint8_t)(sizeof(A24) / sizeof(A24[0])), 1, 1, 0, OMCI_APPLY_NONE },
     { 45, "MAC bridge service profile", A45, (uint8_t)(sizeof(A45) / sizeof(A45[0])), 1, 1, 0, OMCI_APPLY_BRIDGE },
     { 47, "MAC bridge port configuration data", A47, (uint8_t)(sizeof(A47) / sizeof(A47[0])), 1, 1, 0, OMCI_APPLY_BRIDGE_PORT },
-    { 50, "MAC bridge PM history data", A50, (uint8_t)(sizeof(A50) / sizeof(A50[0])), 1, 1, 0, OMCI_APPLY_NONE },
-    { 51, "MAC bridge port PM history data", A51, (uint8_t)(sizeof(A51) / sizeof(A51[0])), 1, 1, 0, OMCI_APPLY_NONE },
-    { 52, "MAC bridge port filter pre-assign table", A52, (uint8_t)(sizeof(A52) / sizeof(A52[0])), 0, 0, 0, OMCI_APPLY_NONE },
-    { 79, "MAC bridge port filter table data", A79, (uint8_t)(sizeof(A79) / sizeof(A79[0])), 0, 0, 0, OMCI_APPLY_NONE },
+    { 49, "MAC bridge port filter table data", A49, (uint8_t)(sizeof(A49) / sizeof(A49[0])), 0, 0, 0, OMCI_APPLY_NONE },
+    { 50, "MAC bridge port bridge table data", A50, (uint8_t)(sizeof(A50) / sizeof(A50[0])), 0, 0, 0, OMCI_APPLY_NONE },
+    { 51, "MAC bridge PM history data", A51, (uint8_t)(sizeof(A51) / sizeof(A51[0])), 1, 1, 0, OMCI_APPLY_NONE },
+    { 52, "MAC bridge port PM history data", A52, (uint8_t)(sizeof(A52) / sizeof(A52[0])), 1, 1, 0, OMCI_APPLY_NONE },
+    { 79, "MAC bridge port filter pre-assign table", A79, (uint8_t)(sizeof(A79) / sizeof(A79[0])), 0, 0, 0, OMCI_APPLY_NONE },
     { 84, "VLAN tagging filter data", A84, (uint8_t)(sizeof(A84) / sizeof(A84[0])), 1, 1, 0, OMCI_APPLY_VLAN_FILTER },
     { 89, "Ethernet PM history data 2", A89, (uint8_t)(sizeof(A89) / sizeof(A89[0])), 1, 1, 0, OMCI_APPLY_NONE },
     { 130, "802.1p mapper service profile", A130, (uint8_t)(sizeof(A130) / sizeof(A130[0])), 1, 1, 0, OMCI_APPLY_PMAPPER },
@@ -739,11 +814,15 @@ static const struct omci_class CLASSES[] = {
     { 264, "UNI-G", A264, (uint8_t)(sizeof(A264) / sizeof(A264[0])), 0, 0, 0, OMCI_APPLY_NONE },
     { 266, "GEM interworking termination point", A266, (uint8_t)(sizeof(A266) / sizeof(A266[0])), 1, 1, 0, OMCI_APPLY_GEM_IW },
     { 268, "GEM port network CTP", A268, (uint8_t)(sizeof(A268) / sizeof(A268[0])), 1, 1, 0, OMCI_APPLY_GEM_PORT },
+    { 272, "GAL Ethernet profile", A272, (uint8_t)(sizeof(A272) / sizeof(A272[0])), 1, 1, 1, OMCI_APPLY_STORE },
+    { 273, "Threshold data 1", A273, (uint8_t)(sizeof(A273) / sizeof(A273[0])), 1, 1, 1, OMCI_APPLY_STORE },
+    { 274, "Threshold data 2", A274, (uint8_t)(sizeof(A274) / sizeof(A274[0])), 1, 1, 1, OMCI_APPLY_STORE },
     { 277, "Priority queue", A277, (uint8_t)(sizeof(A277) / sizeof(A277[0])), 1, 1, 0, OMCI_APPLY_QUEUE },
     { 278, "Traffic scheduler", A278, (uint8_t)(sizeof(A278) / sizeof(A278[0])), 1, 1, 0, OMCI_APPLY_QUEUE },
     { 280, "Traffic descriptor", A280, (uint8_t)(sizeof(A280) / sizeof(A280[0])), 1, 1, 0, OMCI_APPLY_METER },
     { 281, "Multicast GEM interworking termination point", A281, (uint8_t)(sizeof(A281) / sizeof(A281[0])), 1, 1, 1, OMCI_APPLY_STORE },
     { 290, "Dot1X port extension package", A290, (uint8_t)(sizeof(A290) / sizeof(A290[0])), 0, 0, 0, OMCI_APPLY_NONE },
+    { 292, "Dot1X PM history data", A292, (uint8_t)(sizeof(A292) / sizeof(A292[0])), 1, 1, 0, OMCI_APPLY_NONE },
     { 296, "Ethernet PM history data 3", A296, (uint8_t)(sizeof(A296) / sizeof(A296[0])), 1, 1, 0, OMCI_APPLY_NONE },
     { 297, "Port-mapping package", A297, (uint8_t)(sizeof(A297) / sizeof(A297[0])), 0, 0, 0, OMCI_APPLY_NONE },
     { 309, "Multicast operations profile", A309, (uint8_t)(sizeof(A309) / sizeof(A309[0])), 1, 1, 1, OMCI_APPLY_STORE },
@@ -759,10 +838,11 @@ static const struct omci_class CLASSES[] = {
     { 340, "BBF TR-069 management server", A340, (uint8_t)(sizeof(A340) / sizeof(A340[0])), 0, 0, 1, OMCI_APPLY_STORE },
     { 341, "GEM port network CTP PM history data", A341, (uint8_t)(sizeof(A341) / sizeof(A341[0])), 1, 1, 0, OMCI_APPLY_NONE },
     { 347, "IPv6 host config data", A347, (uint8_t)(sizeof(A347) / sizeof(A347[0])), 0, 0, 1, OMCI_APPLY_STORE },
+    { 425, "Ethernet frame extended PM 64-bit", A425, (uint8_t)(sizeof(A425) / sizeof(A425[0])), 1, 1, 0, OMCI_APPLY_NONE },
     { 65530, "LOID authentication", A65530, (uint8_t)(sizeof(A65530) / sizeof(A65530[0])), 0, 0, 1, OMCI_APPLY_STORE },
 };
 
-_Static_assert(sizeof(CLASSES) / sizeof(CLASSES[0]) == 52, "52 classes");
+_Static_assert(sizeof(CLASSES) / sizeof(CLASSES[0]) == 58, "58 classes");
 
 const struct omci_class *omci_class_by_id(uint16_t id)
 {
@@ -808,13 +888,13 @@ int omci_classes_consistent(void)
     size_t i, a;
     const struct omci_class *cs = omci_classes(&n);
     static const uint16_t expect[] = {
-        2, 5, 6, 7, 11, 24, 45, 47, 50, 51, 52, 79, 84, 89, 130, 131, 133,
+        2, 5, 6, 7, 11, 24, 45, 47, 49, 50, 51, 52, 79, 84, 89, 130, 131, 133,
         134, 137, 148, 157, 158, 160, 171, 256, 257, 262, 263, 264, 266, 268,
-        277, 278, 280, 281, 290, 296, 297, 309, 310, 311, 312, 321, 322, 329,
-        332, 334, 336, 340, 341, 347, 65530
+        272, 273, 274, 277, 278, 280, 281, 290, 292, 296, 297, 309, 310, 311, 312,
+        321, 322, 329, 332, 334, 336, 340, 341, 347, 425, 65530
     };
 
-    if (n != 52)
+    if (n != sizeof(expect) / sizeof(expect[0]))
         return 0;
     for (i = 0; i < n; i++) {
         if (cs[i].id != expect[i])

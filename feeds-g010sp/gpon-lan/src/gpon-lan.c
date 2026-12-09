@@ -286,7 +286,7 @@ static int num(const char *s, unsigned int max, unsigned int *out)
 #endif
 int main(int argc, char **argv)
 {
-	struct opts o = { "/dev/onu0", NULL, 3, 1518, 120, 1, 1000 };
+	struct opts o = { "/dev/onu0", NULL, 3, 2000, 120, 1, 1000 };
 	const char *cmd = NULL;
 	int i;
 

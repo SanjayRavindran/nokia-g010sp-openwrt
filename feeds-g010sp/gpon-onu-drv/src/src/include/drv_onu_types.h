@@ -407,8 +407,9 @@ enum lan_phy_status {
 	LAN_PHY_STATUS_100_UP = 3,
 	/** 10BASE-T link up */
 	LAN_PHY_STATUS_1000_UP = 4,
-	/** No PHY connected */
+	/** No PHY connected (or 2.5GBASE-X HSGMII link up on PE v9.90.6.1) */
 	LAN_PHY_STATUS_NONE = 5,
+	LAN_PHY_STATUS_2500_UP = 5,
 	/** Autonegotiation in progress */
 	LAN_PHY_STATUS_UNKNOWN = 255
 };

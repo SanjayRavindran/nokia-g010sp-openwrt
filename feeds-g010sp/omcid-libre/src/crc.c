@@ -32,19 +32,38 @@ static void crc_init(void)
 	crc_ready = 1;
 }
 
-uint32_t omci_aal5_crc32(const uint8_t *data, size_t len)
+uint32_t omci_aal5_crc32_init(void)
 {
-	uint32_t crc = 0xffffffffu;
+	crc_init();
+	return 0xffffffffu;
+}
+
+uint32_t omci_aal5_crc32_update(uint32_t crc, const uint8_t *data, size_t len)
+{
 	size_t i;
 
 	crc_init();
 	if (!data)
-		len = 0;
+		return crc;
 	for (i = 0; i < len; i++) {
 		unsigned idx = ((crc >> 24) ^ data[i]) & 0xffu;
 		crc = (crc << 8) ^ crc_table[idx];
 	}
+	return crc;
+}
+
+uint32_t omci_aal5_crc32_final(uint32_t crc)
+{
 	return crc ^ 0xffffffffu;
+}
+
+uint32_t omci_aal5_crc32(const uint8_t *data, size_t len)
+{
+	uint32_t crc = omci_aal5_crc32_init();
+
+	if (data && len)
+		crc = omci_aal5_crc32_update(crc, data, len);
+	return omci_aal5_crc32_final(crc);
 }
 
 static void passthrough_seal(uint8_t frame[OMCI_FRAME_LEN])

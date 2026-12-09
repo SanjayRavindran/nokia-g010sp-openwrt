@@ -67,11 +67,10 @@ struct omci_gpe_stats {
 void omci_gpe_stats(const struct omci_gpe *g, struct omci_gpe_stats *s);
 
 /* Write rate limit (safety: repeated writes hung the SGMII).
- * More than `max_writes` write ioctls inside a fixed window of `window_s`
- * seconds => the engine becomes "degraded" (sticky until the daemon restarts):
- * the offending write does NOT reach the driver (the frame answers PROCESSING_ERROR)
- * and every later reconciliation is skipped (answers success; the MIB stays the
- * truth, the GPE stays as it was). max_writes = 0 disables the limit. */
+ * More than `max_writes` write ioctls inside a window of `window_s`
+ * seconds temporarily blocks further writes until the window elapses:
+ * the offending write returns PROCESSING_ERROR and recovers cleanly on the
+ * next window once `window_s` seconds have passed. max_writes = 0 disables. */
 #define GPE_DEF_MAX_WRITES 256
 #define GPE_DEF_WINDOW_S 60
 /* Physical LAN of PPTP UNI 0x0101 (-1 = instance - 1, as the stock firmware does). */
@@ -82,6 +81,10 @@ void omci_gpe_set_limit(struct omci_gpe *g, unsigned max_writes, unsigned window
 void omci_gpe_set_clock(struct omci_gpe *g, int64_t (*now_ms)(void *), void *ctx);
 /* Engine event log line (degradation). */
 void omci_gpe_set_sink(struct omci_gpe *g, struct omci_sink *sink);
+
+/* Pool-index lookup helpers for PM counters (returns 0 on hit, -1 if absent). */
+int omci_gpe_bridge_idx(const struct omci_gpe *g, uint16_t me_id, uint32_t *out);
+int omci_gpe_bp_idx(const struct omci_gpe *g, uint16_t me_id, uint32_t *out);
 
 /* Real transport: ioctl on an already open fd (/dev/onu0). Every ioctl goes through
  * struct fio_exchange (the driver always reads one). Does not close the fd. */

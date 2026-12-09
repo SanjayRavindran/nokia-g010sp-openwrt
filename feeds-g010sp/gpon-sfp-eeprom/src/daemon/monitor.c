@@ -405,19 +405,23 @@ static void on_optic_fd(struct mon *m)
 {
 	uint8_t buf[16];
 	uint32_t id;
+	uint32_t len;
 	uint32_t d0;
-	uint32_t d1;
+	uint32_t d1 = 0;
 	struct sff_optic_bits bits;
 	int rc;
 
 	if (m->optic < 0)
 		return;
+	memset(buf, 0, sizeof buf);
 	rc = sfp_dev_ioctl(m->optic, SFP_IOC_OPTIC_FIFO, buf, sizeof buf);
 	if (rc != 0)
 		return;
 	memcpy(&id, buf, 4);
+	memcpy(&len, buf + 4, 4);
 	memcpy(&d0, buf + 8, 4);
-	memcpy(&d1, buf + 12, 4);
+	if (len >= 8)
+		memcpy(&d1, buf + 12, 4);
 	bits = sff_optic_event(id, d0, d1);
 	if (!bits.apply)
 		return;

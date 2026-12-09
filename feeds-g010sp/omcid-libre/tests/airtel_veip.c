@@ -504,10 +504,221 @@ static void test_pptp_sfu(void)
 	omci_mib_free(m);
 }
 
+static void run_airtel_huawei_sequence(const char *ini_path, unsigned assoc_type,
+				       unsigned uni_bp_type)
+{
+	struct hw h;
+	struct gpe_io io = { &h, fake_xchg };
+	struct omci_mib *m = omci_mib_new();
+	struct omci_gpe *g = omci_gpe_new(&io);
+	char err[128] = {0};
+	static const uint8_t mc_row[12] = {
+		0x0f, 0xff, 0x00, 0x00, 0xe0, 0x00, 0x01, 0x00, 0xef, 0xff, 0xff, 0xff
+	};
+
+	hw_init(&h);
+	CHECK(omci_mib_load_path(m, ini_path, err, sizeof err) == 0, "load %s: %s", ini_path, err);
+	omci_gpe_set_data_lan(3);
+	omci_gpe_attach(g, m);
+
+	/* 1. ME 272 (GAL Ethernet profile #1 & #5 = 1600) + ME 273/274 Threshold data */
+	{ struct attrv c[] = { { 0, 1600, NULL, 0 } };
+	  send_msg(m, OMCI_MT_CREATE, 272, 1, c, 1);
+	  send_msg(m, OMCI_MT_CREATE, 272, 5, c, 1); }
+	{ struct attrv c[] = { { 0, 0, NULL, 0 }, { 1, 0, NULL, 0 }, { 2, 0, NULL, 0 },
+			       { 3, 0, NULL, 0 }, { 4, 0, NULL, 0 }, { 5, 0, NULL, 0 },
+			       { 6, 0, NULL, 0 } };
+	  send_msg(m, OMCI_MT_CREATE, 273, 1, c, 7);
+	  send_msg(m, OMCI_MT_CREATE, 274, 2, c, 7); }
+
+	/* 2. T-CONT 0x8000 <- Alloc-ID 521 (0x209) */
+	{ struct attrv s[] = { { 0, 521, NULL, 0 } }; send_msg(m, OMCI_MT_SET, 262, 0x8000, s, 1); }
+
+	/* 3. Multicast GEM 4095 (ME 268 #1) + ME 281 #1 with 12-byte IPv4 MC row */
+	{ struct attrv c[] = { { 0, 4095, NULL, 0 }, { 1, 0, NULL, 0 }, { 2, 2, NULL, 0 },
+			       { 3, 0, NULL, 0 }, { 6, 0, NULL, 0 }, { 9, 0, NULL, 0 } };
+	  send_msg(m, OMCI_MT_CREATE, 268, 1, c, 6); }
+	{ struct attrv c[] = { { 0, 1, NULL, 0 }, { 1, 0, NULL, 0 }, { 2, 0, NULL, 0 },
+			       { 3, 0, NULL, 0 }, { 6, 0, NULL, 0 }, { 7, 0, NULL, 0 } };
+	  send_msg(m, OMCI_MT_CREATE, 281, 1, c, 6); }
+	{ struct attrv s[] = { { 8, 0, mc_row, sizeof mc_row } };
+	  send_msg(m, OMCI_MT_SET, 281, 1, s, 1); }
+
+	/* 4. Unicast GEMs 3963 (Internet VID 100) & 3962 (VoIP VID 660) */
+	{ struct attrv c[] = { { 0, 3963, NULL, 0 }, { 1, 0x8000, NULL, 0 }, { 2, 3, NULL, 0 },
+			       { 3, 0x8007, NULL, 0 }, { 6, 0, NULL, 0 }, { 9, 0, NULL, 0 } };
+	  send_msg(m, OMCI_MT_CREATE, 268, 2, c, 6); }
+	{ struct attrv c[] = { { 0, 3962, NULL, 0 }, { 1, 0x8000, NULL, 0 }, { 2, 3, NULL, 0 },
+			       { 3, 0x8007, NULL, 0 }, { 6, 0, NULL, 0 }, { 9, 0, NULL, 0 } };
+	  send_msg(m, OMCI_MT_CREATE, 268, 3, c, 6); }
+
+	/* 5. 802.1p mappers (ME 130 #1, #2) + GEM IW TP (ME 266 #1, #2 pointing to GAL 272 #5) */
+	{ struct attrv c[] = { { 1, 0xffff, NULL, 0 }, { 9, 1, NULL, 0 }, { 11, 0, NULL, 0 } };
+	  send_msg(m, OMCI_MT_CREATE, 130, 1, c, 3);
+	  send_msg(m, OMCI_MT_CREATE, 130, 2, c, 3); }
+	{ struct attrv c[] = { { 0, 2, NULL, 0 }, { 1, 5, NULL, 0 }, { 2, 1, NULL, 0 },
+			       { 3, 0, NULL, 0 }, { 6, 5, NULL, 0 } };
+	  send_msg(m, OMCI_MT_CREATE, 266, 1, c, 5); }
+	{ struct attrv c[] = { { 0, 3, NULL, 0 }, { 1, 5, NULL, 0 }, { 2, 2, NULL, 0 },
+			       { 3, 0, NULL, 0 }, { 6, 5, NULL, 0 } };
+	  send_msg(m, OMCI_MT_CREATE, 266, 2, c, 5); }
+	{ struct attrv s[] = { { 1, 1, NULL, 0 }, { 2, 1, NULL, 0 }, { 3, 1, NULL, 0 }, { 4, 1, NULL, 0 },
+			       { 5, 1, NULL, 0 }, { 6, 1, NULL, 0 }, { 7, 1, NULL, 0 }, { 8, 1, NULL, 0 } };
+	  send_msg(m, OMCI_MT_SET, 130, 1, s, 8); }
+	{ struct attrv s[] = { { 1, 2, NULL, 0 }, { 2, 2, NULL, 0 }, { 3, 2, NULL, 0 }, { 4, 2, NULL, 0 },
+			       { 5, 2, NULL, 0 }, { 6, 2, NULL, 0 }, { 7, 2, NULL, 0 }, { 8, 2, NULL, 0 } };
+	  send_msg(m, OMCI_MT_SET, 130, 2, s, 8); }
+
+	/* 6. MAC Bridge 45/1 + BPs (UNI, mapper 1, mapper 2, multicast) + VLAN filters (84 #2, #3) */
+	{ struct attrv c[] = { { 0, 1, NULL, 0 }, { 1, 1, NULL, 0 }, { 2, 1, NULL, 0 },
+			       { 3, 0, NULL, 0 }, { 4, 1, NULL, 0 }, { 5, 300, NULL, 0 },
+			       { 6, 1, NULL, 0 }, { 7, 1, NULL, 0 } };
+	  send_msg(m, OMCI_MT_CREATE, 45, 1, c, 8); }
+	{ struct attrv c[] = { { 0, 1, NULL, 0 }, { 1, 1, NULL, 0 }, { 2, uni_bp_type, NULL, 0 },
+			       { 3, 0x0101, NULL, 0 }, { 12, 0, NULL, 0 } };
+	  send_msg(m, OMCI_MT_CREATE, 47, 1, c, 5); }
+	{ struct attrv c[] = { { 0, 1, NULL, 0 }, { 1, 2, NULL, 0 }, { 2, 3, NULL, 0 },
+			       { 3, 1, NULL, 0 }, { 12, 0, NULL, 0 } };
+	  send_msg(m, OMCI_MT_CREATE, 47, 2, c, 5); }
+	{ struct attrv c[] = { { 0, 1, NULL, 0 }, { 1, 3, NULL, 0 }, { 2, 3, NULL, 0 },
+			       { 3, 2, NULL, 0 }, { 12, 0, NULL, 0 } };
+	  send_msg(m, OMCI_MT_CREATE, 47, 3, c, 5); }
+	{ struct attrv c[] = { { 0, 1, NULL, 0 }, { 1, 0xff, NULL, 0 }, { 2, 6, NULL, 0 },
+			       { 3, 1, NULL, 0 }, { 12, 0, NULL, 0 } };
+	  send_msg(m, OMCI_MT_CREATE, 47, 65535, c, 5); }
+	{ uint8_t vf100[24] = { 0x00, 0x64 };
+	  uint8_t vf660[24] = { 0x02, 0x94 };
+	  struct attrv c2[] = { { 0, 0, vf100, 24 }, { 1, 0x10, NULL, 0 }, { 2, 1, NULL, 0 } };
+	  struct attrv c3[] = { { 0, 0, vf660, 24 }, { 1, 0x10, NULL, 0 }, { 2, 1, NULL, 0 } };
+	  send_msg(m, OMCI_MT_CREATE, 84, 2, c2, 3);
+	  send_msg(m, OMCI_MT_CREATE, 84, 3, c3, 3); }
+
+	/* 7. PM MEs created by Airtel Huawei OLT: 51, 52, 425 */
+	{ struct attrv c[] = { { 1, 0, NULL, 0 } };
+	  send_msg(m, OMCI_MT_CREATE, 51, 1, c, 1);
+	  send_msg(m, OMCI_MT_CREATE, 52, 1, c, 1); }
+	{ uint8_t ctrl[16] = { 0x00, 0x00, 0x00, 0x0b, 0x01, 0x01 };
+	  struct attrv c[] = { { 1, 0, ctrl, sizeof ctrl } };
+	  send_msg(m, OMCI_MT_CREATE, 425, 1, c, 1); }
+
+	/* 8. Extended VLAN 171 with Airtel's exact 5 rules */
+	{ struct attrv c[] = { { 0, assoc_type, NULL, 0 }, { 6, 0x0101, NULL, 0 } };
+	  send_msg(m, OMCI_MT_CREATE, 171, 1, c, 2); }
+	{ struct attrv s[] = { { 2, 0x8100, NULL, 0 }, { 3, 0x8100, NULL, 0 }, { 4, 0, NULL, 0 } };
+	  send_msg(m, OMCI_MT_SET, 171, 1, s, 3); }
+	ev_rule(m, 1, 0xf8000000u, 0xf8000000u, 0xc00f0000u, 0x000f0000u);
+	ev_rule(m, 1, 0xf8000000u, 0x814a0000u, 0x400f0000u, 0x000814a0u);
+	ev_rule(m, 1, 0xf8000000u, 0x80320000u, 0x400f0000u, 0x00080320u);
+	ev_rule(m, 1, 0xe8000000u, 0xe8000000u, 0x000f0000u, 0x000f0000u);
+	ev_rule(m, 1, 0xf8000000u, 0xe8000000u, 0x000f0000u, 0x000f0000u);
+
+	CHECK(h.bad == 0, "airtel replay (%s) bad ioctl (%u)", ini_path, h.bad);
+	CHECK(h.br_v[0] == 1 && h.pm_v[0] == 1 && h.pm_v[1] == 1,
+	      "airtel replay (%s) bridge/pmapper missing", ini_path);
+	CHECK(h.tf_v[0] == 1 && h.tf_v[1] == 1, "airtel replay (%s) tagging filters missing", ini_path);
+	CHECK(h.ev_v[0] == 1 && h.ev_v[1] == 1, "airtel replay (%s) US/DS extvlan missing", ini_path);
+	CHECK(h.lan[3].ext_vlan_enable_ingress == 1 && h.lan[3].ext_vlan_enable_egress == 1,
+	      "airtel replay (%s) LAN3 extvlan not enabled", ini_path);
+	CHECK(h.ds_v[1] == 1 && h.ds_v[2] == 1 && h.us_v[1] == 1 && h.us_v[2] == 1,
+	      "airtel replay (%s) DS/US GEM tables missing", ini_path);
+
+	omci_gpe_free(g);
+	omci_mib_free(m);
+}
+
+static void test_airtel_huawei_live_replay(void)
+{
+	run_airtel_huawei_sequence("testdata/veip.ini", 10, 11);
+	run_airtel_huawei_sequence("testdata/pptp.ini", 2, 1);
+}
+
+static void test_me171_delete_and_huawei_pptp(void)
+{
+	/* Subtest A: G.988 ME 171 row deletion (bytes 8..15 == 0xFF) must not leave discard rules */
+	{
+		struct hw h;
+		struct gpe_io io = { &h, fake_xchg };
+		struct omci_mib *m = omci_mib_new();
+		struct omci_gpe *g = omci_gpe_new(&io);
+		char err[128] = {0};
+		uint8_t rows[4 * 16];
+
+		hw_init(&h);
+		CHECK(omci_mib_load_path(m, "testdata/veip.ini", err, sizeof err) == 0,
+		      "load veip.ini: %s", err);
+		omci_gpe_set_data_lan(3);
+		omci_gpe_attach(g, m);
+
+		{ struct attrv c[] = { { 0, 10, NULL, 0 }, { 6, 0x0101, NULL, 0 } };
+		  send_msg(m, OMCI_MT_CREATE, 171, 1, c, 2); }
+		/* OLT deletes default 1-tag and 2-tag rules from an empty table */
+		ev_rule(m, 1, 0xf8000000u, 0xe8000000u, 0xffffffffu, 0xffffffffu);
+		ev_rule(m, 1, 0xe8000000u, 0xe8000000u, 0xffffffffu, 0xffffffffu);
+		CHECK(omci_mib_table(m, 171, 1, 5, rows, sizeof rows) == 0,
+		      "ME 171 attr 5 should remain empty after deleting absent defaults");
+		CHECK(h.lan[3].ext_vlan_enable_ingress == 0 && h.lan[3].ext_vlan_enable_egress == 0,
+		      "ExtVLAN must not be enabled with bogus discard rules");
+
+		/* Add rule then delete it via 0xFFFFFFFF 0xFFFFFFFF */
+		ev_rule(m, 1, 0xf8000000u, 0x80320000u, 0x400f0000u, 0x00080320u);
+		CHECK(omci_mib_table(m, 171, 1, 5, rows, sizeof rows) == 16,
+		      "ME 171 should contain 1 rule after add");
+		CHECK(h.lan[3].ext_vlan_enable_ingress == 1,
+		      "ExtVLAN ingress should be enabled after add");
+		ev_rule(m, 1, 0xf8000000u, 0x80320000u, 0xffffffffu, 0xffffffffu);
+		CHECK(omci_mib_table(m, 171, 1, 5, rows, sizeof rows) == 0,
+		      "ME 171 should be empty after deleting added rule");
+		CHECK(h.lan[3].ext_vlan_enable_ingress == 0 && h.lan[3].ext_vlan_enable_egress == 0,
+		      "ExtVLAN should disable cleanly after rule deletion");
+
+		omci_gpe_free(g);
+		omci_mib_free(m);
+	}
+
+	/* Subtest B: Live Airtel Huawei PPTP 5-row sequence after default deletions */
+	{
+		struct hw h;
+		struct gpe_io io = { &h, fake_xchg };
+		struct omci_mib *m = omci_mib_new();
+		struct omci_gpe *g = omci_gpe_new(&io);
+		char err[128] = {0};
+		uint8_t rows[8 * 16];
+
+		hw_init(&h);
+		CHECK(omci_mib_load_path(m, "testdata/pptp.ini", err, sizeof err) == 0,
+		      "load pptp.ini: %s", err);
+		omci_gpe_set_data_lan(3);
+		omci_gpe_attach(g, m);
+
+		{ struct attrv c[] = { { 0, 2, NULL, 0 }, { 6, 0x0101, NULL, 0 } };
+		  send_msg(m, OMCI_MT_CREATE, 171, 1, c, 2); }
+		{ struct attrv s[] = { { 2, 0x8100, NULL, 0 }, { 3, 0x8100, NULL, 0 }, { 4, 0, NULL, 0 } };
+		  send_msg(m, OMCI_MT_SET, 171, 1, s, 3); }
+		ev_rule(m, 1, 0xf8000000u, 0xe8000000u, 0xffffffffu, 0xffffffffu);
+		ev_rule(m, 1, 0xe8000000u, 0xe8000000u, 0xffffffffu, 0xffffffffu);
+		ev_rule(m, 1, 0xf8000000u, 0xf8000000u, 0xc00f0000u, 0x000f0000u);
+		ev_rule(m, 1, 0xf8000000u, 0x814a0000u, 0x400f0000u, 0x000814a0u);
+		ev_rule(m, 1, 0xf8000000u, 0x80320000u, 0x400f0000u, 0x00080320u);
+		ev_rule(m, 1, 0xe8000000u, 0xe8000000u, 0x000f0000u, 0x000f0000u);
+		ev_rule(m, 1, 0xf8000000u, 0xe8000000u, 0x000f0000u, 0x000f0000u);
+
+		CHECK(omci_mib_table(m, 171, 1, 5, rows, sizeof rows) == 5 * 16,
+		      "ME 171 should hold exact 5 live Huawei rows");
+		CHECK(h.lan[3].ext_vlan_enable_ingress == 1 && h.lan[3].ext_vlan_enable_egress == 1,
+		      "LAN 3 ExtVLAN ingress+egress must both be enabled");
+		CHECK(h.bad == 0, "unexpected bad ioctl (%u)", h.bad);
+
+		omci_gpe_free(g);
+		omci_mib_free(m);
+	}
+}
+
 int main(void)
 {
 	test_veip_multi_olt();
 	test_pptp_sfu();
+	test_airtel_huawei_live_replay();
+	test_me171_delete_and_huawei_pptp();
 	if (failures) {
 		fprintf(stderr, "airtel_veip: %d failure(s)\n", failures);
 		return 1;

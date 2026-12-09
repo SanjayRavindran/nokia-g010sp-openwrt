@@ -710,32 +710,34 @@ static void expect_provisioned(const struct hw *h, int voice)
 	CHECK(h->bp_v[0] && b->valid && b->tp_type == 2 && b->tp_pointer == 0 && b->bridge_index == 0 &&
 	      b->tagging_filter_egress == 0 && b->tagging_filter_ingress == 0 &&
 	      b->tagging_filter_egress_enable && b->tagging_filter_ingress_enable &&
-	      b->ingress_color_marking == 3 && b->egress_color_marking == 0 && b->umc_flood_disable &&
-	      !b->uuc_flood_disable && b->local_switching_enable && b->learning_enable &&
+	      b->ingress_color_marking == 3 && b->egress_color_marking == 0 && !b->umc_flood_disable &&
+	      !b->uuc_flood_disable && !b->local_switching_enable && b->learning_enable &&
+	      b->ingress_untagged_drop && b->egress_untagged_drop &&
 	      b->forwarding_method == 0 && b->port_state == 0 &&
 	      h->bp[0].gpe_learning_limitation_tbl.learning_limit == 1023, "bp 0");
 	b = &h->bp[1].gpe_bridge_port_tbl;
 	CHECK(h->bp_v[1] && b->valid && b->tp_type == 2 && b->tp_pointer == 1 &&
 	      b->tagging_filter_egress == 1 && b->tagging_filter_ingress == 1 &&
 	      b->tagging_filter_egress_enable && b->tagging_filter_ingress_enable &&
-	      b->ingress_color_marking == 3 && b->umc_flood_disable && b->learning_enable &&
+	      b->ingress_color_marking == 3 && !b->umc_flood_disable && !b->local_switching_enable &&
+	      b->learning_enable && b->ingress_untagged_drop && b->egress_untagged_drop &&
 	      h->bp[1].gpe_learning_limitation_tbl.learning_limit == 1023, "bp 1");
 	b = &h->bp[2].gpe_bridge_port_tbl;
 	CHECK(h->bp_v[2] && b->valid && b->tp_type == 3 && b->tp_pointer == 2 &&
 	      !b->tagging_filter_egress_enable && !b->tagging_filter_ingress_enable &&
-	      b->ingress_color_marking == 0 && b->umc_flood_disable && !b->learning_enable &&
-	      b->local_switching_enable, "bp 2 (multicast, ITP = gpix 2)");
+	      b->ingress_color_marking == 0 && b->umc_flood_disable && b->umc_flood_disable_ipv6 &&
+	      !b->learning_enable && !b->local_switching_enable, "bp 2 (multicast, ITP = gpix 2)");
 	b = &h->bp[3].gpe_bridge_port_tbl;
 	CHECK(h->bp_v[3] && b->valid && b->tp_type == 0 && b->tp_pointer == 0 &&
 	      !b->tagging_filter_egress_enable && !b->tagging_filter_ingress_enable &&
 	      b->ingress_color_marking == 1 && !b->umc_flood_disable && b->learning_enable &&
-	      b->local_switching_enable && b->tagging_filter_egress == 0, "bp 3 (UNI, LAN 0)");
+	      !b->local_switching_enable && b->tagging_filter_egress == 0, "bp 3 (UNI, LAN 0)");
 	CHECK(h->lan[0].base_queue_index == 0x80 && h->lan[0].interworking_index == 3,
 	      "LAN0 usa cola 128 y BP3");
 	if (voice) {
 		b = &h->bp[4].gpe_bridge_port_tbl;
 		CHECK(h->bp_v[4] && b->valid && b->tp_type == 0 && b->tp_pointer == 4 && b->bridge_index == 0 &&
-		      b->ingress_color_marking == 1 && b->learning_enable && b->local_switching_enable,
+		      b->ingress_color_marking == 1 && b->learning_enable && !b->local_switching_enable,
 		      "bp 4 = voz (host, LAN 4)");
 		CHECK(h->lan[4].valid && h->lan[4].base_queue_index == 0xa0 &&
 		      h->lan[4].interworking_option == 0 && h->lan[4].interworking_index == 4,
@@ -759,9 +761,9 @@ static void expect_provisioned(const struct hw *h, int voice)
 
 	/* gpe_tagg + gpe_vlan: 0x20/0x24, pass_on_match, mask 0x0fff */
 	CHECK(h->tf_v[0] && h->tf[0].pass_on_match_enable == 1 && h->tf[0].tagged_drop_enable == 0 &&
-	      h->tf[0].tagged_pass_enable == 0 && h->tf[0].untagged_drop_enable == 1 &&
+	      h->tf[0].tagged_pass_enable == 0 && h->tf[0].untagged_drop_enable == 0 &&
 	      h->tf[0].tci_mask == 0x0fff && h->tf[0].vlan_table_index == 0x20, "tagg 0");
-	CHECK(h->tf_v[1] && h->tf[1].pass_on_match_enable == 1 && h->tf[1].untagged_drop_enable == 1 &&
+	CHECK(h->tf_v[1] && h->tf[1].pass_on_match_enable == 1 && h->tf[1].untagged_drop_enable == 0 &&
 	      h->tf[1].tci_mask == 0x0fff && h->tf[1].vlan_table_index == 0x24, "tagg 1");
 	CHECK(!h->tf_v[2], "sin tagg 2 (el filtro vacío de la UNI no escribe)");
 	CHECK(h->vl[32].valid && h->vl[32].tci == 111 && h->vl[32].end, "vlan 32 = 111");
@@ -777,7 +779,7 @@ static void expect_provisioned(const struct hw *h, int voice)
 	CHECK(h->us_v[1] && h->us[1].valid && h->us[1].queue_marking_mode == 1 && h->us[1].egress_queue_index == 18,
 	      "us gem 1 -> cola 18");
 	CHECK(!h->us_v[2], "gem multicast sin fila US");
-	CHECK(h->ds_v[0] && h->ds[0].valid && h->ds[0].bridge_port_index0 == 1 && h->ds[0].ingress_color_marking == 1 &&
+	CHECK(h->ds_v[0] && h->ds[0].valid && h->ds[0].bridge_port_index0 == 1 && h->ds[0].ingress_color_marking == 3 &&
 	      h->ds[0].interworking_option == 6 && h->ds[0].queue_selection_mode == 1 &&
 	      h->ds[0].egress_queue_offset == 7 && h->ds[0].gem_port_type == 0, "ds gem 0 -> BP1");
 	CHECK(h->ds_v[1] && h->ds[1].valid && h->ds[1].bridge_port_index0 == 0 && h->ds[1].interworking_option == 6 &&
@@ -822,9 +824,10 @@ static void expect_provisioned(const struct hw *h, int voice)
 	      !h->ru[2].zero_enable, "regla 2");
 	CHECK(h->ru[3].valid && h->ru[3].end && h->ru[3].def && h->ru[3].two_enable && !h->ru[3].one_enable &&
 	      !h->ru[3].zero_enable, "regla 3");
-	CHECK(h->tr[0].valid && h->tr[0].discard_enable && !h->tr[0].inner_not_generate &&
-	      !h->tr[0].outer_not_generate && h->tr[0].tagb_treatment == 15 && h->tr[0].taga_treatment == 15,
-	      "treatment 0");
+	CHECK(h->tr[0].valid && h->tr[0].discard_enable && h->tr[0].inner_not_generate &&
+	      h->tr[0].outer_not_generate && h->tr[0].taga_tpid_treatment == 4 &&
+	      h->tr[0].tagb_tpid_treatment == 4 && h->tr[0].tagb_treatment == 15 &&
+	      h->tr[0].taga_treatment == 15, "treatment 0");
 	CHECK(h->tr[1].valid && !h->tr[1].discard_enable && h->tr[1].inner_not_generate &&
 	      h->tr[1].outer_not_generate && h->tr[1].tagb_tpid_treatment == 4 &&
 	      h->tr[1].tagb_vid_treatment == 10 && h->tr[1].tagb_treatment == 0 && h->tr[1].taga_treatment == 15,
@@ -912,6 +915,7 @@ static void hw_init_defaults(struct hw *h)
 	for (i = 0; i < sizeof(h->lan) / sizeof(h->lan[0]); i++) {
 		h->lan[i].default_bit30 = 1;
 		h->lan[i].dot1_xstate = 1;
+		h->lan[i].queue_marking_mode = 3;
 	}
 }
 
@@ -1685,17 +1689,21 @@ static void test_rate_limit(const char *ini)
 	status_of(&d, js, sizeof js);
 	CHECK(strstr(js, "\"gpe_degraded\":true") && strstr(js, "\"gpe_apply\":true") &&
 	      strstr(js, "\"gpe_writes\":12,"), "status degradado: %s", js);
-	/* sigue vivo: el MIB responde, nada llega al driver, ni con el reloj adelantado, ni con reset */
+	/* within the same window: still throttled -> PROCESSING_ERROR and zero driver calls */
 	w = e.f->calls;
-	g_clock_ms += 10 * 60 * 1000;
-	g_sweep_op = 0;
-	provision(e.m);
-	g_sweep_op = ~0u;
-	CHECK(mib_reset(e.m) == 0, "MIB reset responde éxito degradado");
-	CHECK(omci_gpe_sync(e.g, e.m) == 0, "sync degradado = éxito");
-	CHECK(e.f->calls == w, "degradado: cero ioctl (ni lecturas) (%u -> %u)", w, e.f->calls);
+	CHECK(omci_gpe_sync(e.g, e.m) == OMCI_RC_PROCESSING, "sync throttled = PROCESSING");
+	CHECK(e.f->calls == w, "throttled: cero ioctl (%u -> %u)", w, e.f->calls);
 	omci_gpe_stats(e.g, &st);
-	CHECK(st.degraded == 1, "degradado es pegajoso");
+	CHECK(st.degraded == 1, "throttled dentro de ventana");
+	/* after window elapses: auto-recovers cleanly */
+	g_clock_ms += 61 * 1000;
+	CHECK(mib_reset(e.m) == 0, "reset tras ventana");
+	omci_gpe_stats(e.g, &st);
+	CHECK(st.degraded == 0, "recuperado tras vencer la ventana");
+	g_sweep_op = ~0u;
+	omci_gpe_set_limit(e.g, 0, 60);
+	provision(e.m);
+	expect_provisioned(&e.f->hw, 0);
 	env_close(&e);
 
 	/* la ventana rueda: el mismo ritmo repartido en ventanas no dispara el corte */
@@ -1867,6 +1875,104 @@ static void test_tcont_ploam_rollback(const char *ini)
 	env_close(&e);
 }
 
+static void test_stock753_parity(const char *ini)
+{
+	struct env e;
+	uint32_t uw[2], bw[4];
+	struct attrv gem_mc[] = { V(0, 4094), V(1, 0), V(2, 2), V(3, 0), V(4, 0), V(5, 0), V(6, 0), V(7, 0) };
+	struct attrv mciw[] = { V(0, 100) };
+	struct attrv br[] = { V(0, 0), V(1, 1), V(2, 0), V(3, 0), V(4, 0), V(5, 0), V(6, 0), V(7, 0), V(8, 0), V(9, 300) };
+	struct attrv tf_vid[] = { V(1, 0x10), V(2, 1) };
+	struct attrv tf_pcp[] = { V(1, 0x11), V(2, 1) };
+	struct attrv tf_pass_vid[] = { V(1, 0x04), V(2, 1) };
+	struct attrv tf_pass_pcp[] = { V(1, 0x05), V(2, 1) };
+	struct attrv bp_mc[] = { V(0, 1), V(1, 31), V(2, 6), V(3, 200), V(4, 0), V(5, 1), V(6, 1), V(7, 1) };
+	struct attrv ev_c[] = { V(0, 2), V(6, 0x0101) };
+	struct attrv ev_s[] = { V(2, 0x8100), V(3, 0x8100), V(4, 0) };
+	uint8_t lst[24];
+	uint8_t evrow[16];
+	uint32_t fo, fi, to, ti;
+
+	_Static_assert(sizeof(struct gpe_us_gem_port_table) == 8, "USGEM 64-bit");
+	_Static_assert(sizeof(struct gpe_bridge_port_table) == 16, "BP 128-bit");
+	_Static_assert(sizeof(struct gpe_ds_gem_port_table) == 16, "DSGEM 128-bit");
+	_Static_assert(sizeof(struct gpe_lan_port_table) == 32, "LANPORT 256-bit");
+
+	if (env_open(&e, ini) != 0) {
+		CHECK(0, "parity entorno");
+		return;
+	}
+	provision(e.m);
+
+	/* US_GEM_PORT raw 64-bit parity vs MOD1: word0=0x50400007, word1=0x80000000 */
+	memcpy(uw, &e.f->hw.us[0], sizeof uw);
+	CHECK(uw[0] == 0x50400007u && uw[1] == 0x80000000u,
+	      "USGEM raw words %08x %08x != 50400007 80000000", uw[0], uw[1]);
+
+	/* BRIDGE_PORT raw Word 3 parity vs MOD1 (LE hosts put word3 at uw-idx 0; BE puts it at idx 3) */
+	memcpy(bw, &e.f->hw.bp[0].gpe_bridge_port_tbl, sizeof bw);
+	{
+		unsigned w3 = (__BYTE_ORDER == __BIG_ENDIAN) ? 3u : 0u;
+		CHECK(bw[w3] == 0x060000c7u, "BP0 raw word3 %08x != 060000c7", bw[w3]);
+		memcpy(bw, &e.f->hw.bp[2].gpe_bridge_port_tbl, sizeof bw);
+		CHECK(bw[w3] == 0x00000410u, "BP2 (MC) raw word3 %08x != 00000410", bw[w3]);
+		memcpy(bw, &e.f->hw.bp[3].gpe_bridge_port_tbl, sizeof bw);
+		CHECK(bw[w3] == 0x02000001u, "BP3 (UNI) raw word3 %08x != 02000001", bw[w3]);
+	}
+
+	/* ME 84 ops 0x04 / 0x05 / 0x11 & ME 47 tp_type==6 via ME 281 */
+	CHECKOP(mib_reset(e.m) == 0, "parity reset");
+	CHECKOP(create(e.m, 45, 1, br, N(br)) == 0, "br");
+	CHECKOP(create(e.m, 268, 100, gem_mc, N(gem_mc)) == 0, "mc gem");
+	CHECKOP(create(e.m, 281, 200, mciw, N(mciw)) == 0, "mc iw");
+	CHECKOP(create(e.m, 47, 10, bp_mc, N(bp_mc)) == 0, "bp mc via 281");
+	CHECK(e.f->hw.bp_v[0] && e.f->hw.bp[0].gpe_bridge_port_tbl.tp_type == 3 &&
+	      e.f->hw.ds[0].gem_port_type == 1, "ME 47 type 6 resolved ME 281");
+	memset(lst, 0, sizeof lst);
+	lst[0] = 0x00; lst[1] = 100;
+	CHECKOP(create(e.m, 84, 10, NULL, 0) == 0, "tf84");
+	CHECKOP(setattr(e.m, 84, 10, &(struct attrv){ 0, 0, lst, 24 }, 1) == 0, "tf84 list");
+	CHECKOP(setattr(e.m, 84, 10, tf_pass_vid, N(tf_pass_vid)) == 0, "op 0x04");
+	CHECK(e.f->hw.tf[0].tci_mask == 0x0fff && e.f->hw.bp[0].gpe_bridge_port_tbl.ingress_untagged_drop == 0,
+	      "op 0x04");
+	CHECKOP(setattr(e.m, 84, 10, tf_pass_pcp, N(tf_pass_pcp)) == 0, "op 0x05");
+	CHECK(e.f->hw.tf[0].tci_mask == 0xe000 && e.f->hw.bp[0].gpe_bridge_port_tbl.ingress_untagged_drop == 0,
+	      "op 0x05");
+	CHECKOP(setattr(e.m, 84, 10, tf_pcp, N(tf_pcp)) == 0, "op 0x11");
+	CHECK(e.f->hw.tf[0].tci_mask == 0xe000 && e.f->hw.bp[0].gpe_bridge_port_tbl.ingress_untagged_drop == 1,
+	      "op 0x11");
+	CHECKOP(setattr(e.m, 84, 10, tf_vid, N(tf_vid)) == 0, "op 0x10");
+
+	/* ME 171 tp==4/5/6/7 + c==1 tp==2->3 */
+	CHECKOP(create(e.m, 171, 50, ev_c, N(ev_c)) == 0, "ev171");
+	CHECKOP(setattr(e.m, 171, 50, ev_s, N(ev_s)) == 0, "ev171 mode");
+	/* tp=7 DE=1 on inner(one_enable), tp_out=2 -> PE tagb_tpid_treatment=3 */
+	fo = 15u << 28;
+	fi = (14u << 28) | (100u << 15) | (7u << 12);
+	to = (1u << 30) | (15u << 16);
+	ti = (8u << 16) | (200u << 3) | 2u;
+	omci_put_be32(evrow, fo); omci_put_be32(evrow + 4, fi);
+	omci_put_be32(evrow + 8, to); omci_put_be32(evrow + 12, ti);
+	{
+		struct attrv rowa = { 5, 0, evrow, 16 };
+		CHECKOP(setattr(e.m, 171, 50, &rowa, 1) == 0, "ev171 tp=7 & treat tp=2");
+	}
+	CHECK(e.f->hw.ru[0].outer_input_tpid_enable == 1 && e.f->hw.ru[0].outer_de_enable == 1 &&
+	      e.f->hw.ru[0].outer_de_filter == 1 && e.f->hw.tr[0].tagb_tpid_treatment == 3,
+	      "ME 171 tp=7 & treat tp=2->3");
+	/* tp=4 -> reg_tpid_enable (appended as rule 1 in ME 171 table) */
+	fi = (14u << 28) | (100u << 15) | (4u << 12);
+	omci_put_be32(evrow + 4, fi);
+	{
+		struct attrv rowa = { 5, 0, evrow, 16 };
+		CHECKOP(setattr(e.m, 171, 50, &rowa, 1) == 0, "ev171 tp=4");
+	}
+	CHECK(e.f->hw.ru[1].outer_reg_tpid_enable == 1 && e.f->hw.ru[1].outer_input_tpid_enable == 0,
+	      "ME 171 tp=4 reg_tpid");
+
+	env_close(&e);
+}
+
 int main(int argc, char **argv)
 {
 	const char *ini = argc > 1 ? argv[1] : "testdata/custom.ini";
@@ -1884,6 +1990,7 @@ int main(int argc, char **argv)
 	test_tcont_ploam_rollback(ini);
 	test_wiring(ini);
 	test_rate_limit(ini);
+	test_stock753_parity(ini);
 	if (failures) {
 		fprintf(stderr, "phase1b_gpe: %d fallas\n", failures);
 		return 1;

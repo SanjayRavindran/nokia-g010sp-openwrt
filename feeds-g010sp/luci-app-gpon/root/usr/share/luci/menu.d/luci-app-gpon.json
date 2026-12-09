@@ -11,14 +11,6 @@
       ]
     }
   },
-  "admin/gpon/status": {
-    "title": "Status",
-    "order": 10,
-    "action": {
-      "type": "view",
-      "path": "gpon/status"
-    }
-  },
   "admin/gpon/identity": {
     "title": "Identity",
     "order": 20,

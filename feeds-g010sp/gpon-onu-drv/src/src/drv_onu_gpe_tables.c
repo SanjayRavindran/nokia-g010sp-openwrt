@@ -348,9 +348,6 @@ STATIC enum onu_errorcode general_add(struct onu_device *p_dev,
 	struct gpe_table_entry entry;
 	uint16_t hash_found;
 	uint32_t tbl_pointer, base_pointer, entry_width, tbl_index;
-#ifdef ONU_COP_BUGFIX
-	uint32_t instruction_id;
-#endif
 	enum onu_errorcode ret;
 	enum cop_errorcode cop_ret;
 
@@ -361,23 +358,22 @@ STATIC enum onu_errorcode general_add(struct onu_device *p_dev,
 		sizeof(entry.data.message));
 
 #ifdef ONU_COP_BUGFIX
-	ONU_DEBUG_MSG("cop: using bugfix for GPONC-117 ");
-	switch (hash_id) {
-	case ONU_GPE_FID_HASH_TABLE_ID:
-		instruction_id = IF_FIDHASH_SEARCHR;
-		break;
-	case ONU_GPE_LONG_FWD_HASH_TABLE_ID:
-		instruction_id = IF_IPV6HASH_SEARCHR;
-		break;
-	default:
+	if (hash_id == ONU_GPE_FID_HASH_TABLE_ID && is_falcon_chip_a1x()) {
+		ONU_DEBUG_MSG("cop: using bugfix for GPONC-117 ");
+		ret = gpe_table_entry_do(p_dev, &entry, IF_FIDHASH_SEARCHR);
+	} else if (hash_id == ONU_GPE_LONG_FWD_HASH_TABLE_ID) {
+		ONU_DEBUG_MSG("cop: using bugfix for GPONC-117 ");
+		ret = gpe_table_entry_do(p_dev, &entry, IF_IPV6HASH_SEARCHR);
+	} else if (hash_id == ONU_GPE_FID_HASH_TABLE_ID) {
+		ret = TABLE_GET(ctrl, &entry);
+	} else {
 		ONU_DEBUG_ERR("cop: unknown hash id");
 		return -1;
 	}
-	ret = gpe_table_entry_do(p_dev, &entry, instruction_id);
 #else
 	ret = TABLE_GET(ctrl, &entry);
 #endif
-	if (ret)
+	if (ret && ret != GPE_STATUS_COP_ENTRY_NOT_FOUND)
 		return ret;
 
 	if (entry.result == COP_STATUS_SUCCESS) {
@@ -391,15 +387,7 @@ STATIC enum onu_errorcode general_add(struct onu_device *p_dev,
 		entry.id = 0;
 		entry.instance = GPE_TABLE_COP(table_id);
 
-		switch(hash_id) {
-		case ONU_GPE_LONG_FWD_HASH_TABLE_ID:
-		case ONU_GPE_FID_HASH_TABLE_ID:
-			entry.index = (uintptr_t)COPLINK_COP_TABLE22;
-			break;
-		default:
-			ONU_DEBUG_ERR("cop: unknown hash id");
-			return -1;
-		}
+		entry.index = 4 * GPE_TABLE_ID(table_id) + 2;
 
 		cop_ret = cop_table_entry_read(&entry, ONU_GPE_COP_TABLE0R);
 
@@ -420,27 +408,31 @@ STATIC enum onu_errorcode general_add(struct onu_device *p_dev,
 		hash_found = 0;
 	}
 
-	/* search for table entry */
-	entry.id = table_id;
-	entry.index = tbl_index;
-	memcpy( &(entry.data.message.data[0]),
-		&(in->data.message.data[0]),
-		sizeof(entry.data.message));
+	/* search for table entry when hash already points to an active list */
+	if (hash_found) {
+		entry.id = table_id;
+		entry.index = tbl_index;
+		memcpy( &(entry.data.message.data[0]),
+			&(in->data.message.data[0]),
+			sizeof(entry.data.message));
 
 #ifdef ONU_COP_BUGFIX
-	if (cop_tbl_cfg[table_id].key_len == 32) {
-		ONU_DEBUG_MSG("cop: using bugfix for errata no1");
-		ret = gpe_table_entry_do(p_dev, &entry, IF_FID_LOOKUP);
-	} else {
-		ret = TABLE_GET(ctrl, &entry);
-	}
-
+		if (is_falcon_chip_a1x() && cop_tbl_cfg[table_id].key_len == 32) {
+			ONU_DEBUG_MSG("cop: using bugfix for errata no1");
+			ret = gpe_table_entry_do(p_dev, &entry, IF_FID_LOOKUP);
+		} else {
+			ret = TABLE_GET(ctrl, &entry);
+		}
 #else
-	ret = TABLE_GET(ctrl, &entry);
+		ret = TABLE_GET(ctrl, &entry);
 #endif
 
-	if (ret && ret != GPE_STATUS_COP_ENTRY_NOT_FOUND)
-		return ret;
+		if (ret && ret != GPE_STATUS_COP_ENTRY_NOT_FOUND &&
+		    ret != GPE_STATUS_COP_END_OF_TABLE)
+			return ret;
+	} else {
+		entry.result = 0;
+	}
 
 	if (entry.result == COP_STATUS_SUCCESS) {
 		/* table entry found, entry exists already */
@@ -527,7 +519,6 @@ STATIC enum onu_errorcode general_delete(struct onu_device *p_dev,
 	uint32_t prev_corr_idx;
 	uint32_t prev_corr_flag;
 	uint32_t delete_fields;
-	uint32_t instruction_id;
 
 	/* 1.) fetch bucket pointer (index) from hash table with key */
 	entry.id = hash_id;
@@ -536,19 +527,18 @@ STATIC enum onu_errorcode general_delete(struct onu_device *p_dev,
 		sizeof(entry.data.message));
 
 #ifdef ONU_COP_BUGFIX
-	ONU_DEBUG_MSG("cop: using bugfix for GPONC-117 ");
-	switch (hash_id) {
-		case ONU_GPE_FID_HASH_TABLE_ID:
-			instruction_id = IF_FIDHASH_SEARCHR;
-			break;
-		case ONU_GPE_LONG_FWD_HASH_TABLE_ID:
-			instruction_id = IF_IPV6HASH_SEARCHR;
-			break;
-		default:
-			ONU_DEBUG_ERR("cop: unknown hash id");
-			return -1;
+	if (hash_id == ONU_GPE_FID_HASH_TABLE_ID && is_falcon_chip_a1x()) {
+		ONU_DEBUG_MSG("cop: using bugfix for GPONC-117 ");
+		ret = gpe_table_entry_do(p_dev, &entry, IF_FIDHASH_SEARCHR);
+	} else if (hash_id == ONU_GPE_LONG_FWD_HASH_TABLE_ID) {
+		ONU_DEBUG_MSG("cop: using bugfix for GPONC-117 ");
+		ret = gpe_table_entry_do(p_dev, &entry, IF_IPV6HASH_SEARCHR);
+	} else if (hash_id == ONU_GPE_FID_HASH_TABLE_ID) {
+		ret = TABLE_GET(ctrl, &entry);
+	} else {
+		ONU_DEBUG_ERR("cop: unknown hash id");
+		return -1;
 	}
-	ret = gpe_table_entry_do(p_dev, &entry, instruction_id);
 #else
 	ret = TABLE_GET(ctrl, &entry);
 #endif
@@ -571,7 +561,7 @@ STATIC enum onu_errorcode general_delete(struct onu_device *p_dev,
 		sizeof(entry.data.message));
 
 #ifdef ONU_COP_BUGFIX
-	if (cop_tbl_cfg[table_id].key_len == 32) {
+	if (is_falcon_chip_a1x() && cop_tbl_cfg[table_id].key_len == 32) {
 		ONU_DEBUG_MSG("cop: using bugfix for errata no1");
 		ret = gpe_table_entry_do(p_dev, &entry, IF_FID_LOOKUP);
 	} else {
@@ -1446,7 +1436,8 @@ enum onu_errorcode gpe_table_entry_intresp(struct onu_control *ctrl,
 				param->instance = cop_id;
 
 #ifdef ONU_COP_BUGFIX
-				if (orig_id ==
+				if (is_falcon_chip_a1x() &&
+				    orig_id ==
 				    ONU_GPE_DS_MC_IPV4_SOURCE_FILTER_TABLE_ID) {
 					ONU_DEBUG_MSG("cop: using bugfix for "
 						      "errata no1");
@@ -1831,9 +1822,6 @@ enum onu_errorcode gpe_fid_get(struct onu_device *p_dev,
 {
 	struct gpe_table_entry entry;
 	uint32_t tbl_index;
-#ifdef ONU_COP_BUGFIX
-	uint32_t instruction_id;
-#endif
 	enum onu_errorcode ret;
 
 	/* search if HASH exists */
@@ -1844,11 +1832,14 @@ enum onu_errorcode gpe_fid_get(struct onu_device *p_dev,
 	       sizeof(entry.data.message));
 
 #ifdef ONU_COP_BUGFIX
-	ONU_DEBUG_MSG("cop: using bugfix for GPONC-117 ");
-	instruction_id = IF_FIDHASH_SEARCHR;
-	ret = gpe_table_entry_do(p_dev, &entry, instruction_id);
+	if (is_falcon_chip_a1x()) {
+		ONU_DEBUG_MSG("cop: using bugfix for GPONC-117 ");
+		ret = gpe_table_entry_do(p_dev, &entry, IF_FIDHASH_SEARCHR);
+	} else {
+		ret = TABLE_GET(p_dev->ctrl, &entry);
+	}
 #else
-	ret = TABLE_GET(ctrl, &entry);
+	ret = TABLE_GET(p_dev->ctrl, &entry);
 #endif
 	if (ret)
 		return ret;
@@ -1868,10 +1859,14 @@ enum onu_errorcode gpe_fid_get(struct onu_device *p_dev,
 	       sizeof(entry.data.message));
 
 #ifdef ONU_COP_BUGFIX
-	ONU_DEBUG_MSG("cop: using bugfix for errata no1");
-	ret = gpe_table_entry_do(p_dev, &entry, IF_FID_LOOKUP);
+	if (is_falcon_chip_a1x()) {
+		ONU_DEBUG_MSG("cop: using bugfix for errata no1");
+		ret = gpe_table_entry_do(p_dev, &entry, IF_FID_LOOKUP);
+	} else {
+		ret = TABLE_GET(p_dev->ctrl, &entry);
+	}
 #else
-	ret = TABLE_GET(ctrl, &entry);
+	ret = TABLE_GET(p_dev->ctrl, &entry);
 #endif
 	if (ret)
 		return ret;
@@ -3349,7 +3344,7 @@ enum onu_errorcode gpe_tagging_filter_set(struct onu_device *p_dev,
 	enum onu_errorcode ret;
 	uint16_t vlan,vlan_idx;
 
-	if (param->num_valid_vlans >= ONU_GPE_MAX_VLANS)
+	if (param->num_valid_vlans > ONU_GPE_MAX_VLANS)
 		return GPE_STATUS_VALUE_RANGE_ERR;
 
 	/* 1.) table entry set with idx on tagging filter table */
@@ -3765,7 +3760,7 @@ enum onu_errorcode gpe_sce_constants_set(struct onu_device *p_dev,
 	val[ONU_GPE_CONST_TPID_CD] = (uint32_t)((param->tpid_d << 16) |
 						    param->tpid_c);
 	val[ONU_GPE_CONST_FWD_TABLESIZE] = param->fwd_table_size;
-	val[ONU_GPE_CONST_UNUSED1] = param->unused0;
+	val[ONU_GPE_CONST_UNUSED0] = param->unused0;
 	val[ONU_GPE_CONST_VID] = (uint32_t)((param->default_inner_vid << 16) |
 						param->default_outer_vid);
 	val[ONU_GPE_CONST_DEFAULT_FID] = param->default_fid;
@@ -3781,7 +3776,7 @@ enum onu_errorcode gpe_sce_constants_set(struct onu_device *p_dev,
 	val[ONU_GPE_CONST_ANI_EXCEPTION_METER] =
 				param->ani_exception_enable ? (1 << 9) : 0;
 	val[ONU_GPE_CONST_ANI_EXCEPTION_METER] |=
-				param->ani_exception_meter_id & 0xFF;
+				(param->ani_exception_meter_id << 1) & 0x1FE;
 
 	val[ONU_GPE_ANI_EXCEPT_POLICER_THRESHOLD] =
 				param->ani_except_policer_threshold;
@@ -5006,12 +5001,6 @@ STATIC void gpe_custom_ext_dsgem_table_entry(struct seq_file *s,
 		seq_printf(s, "ext vlan ingress mode;");
 		seq_printf(s, "gem mac swap enable;");
 		seq_printf(s, "gem loopback enable;");
-		seq_printf(s, "fid mask pcpi;");
-		seq_printf(s, "fid mask pcpo;");
-		seq_printf(s, "fid mask vidi;");
-		seq_printf(s, "fid mask vido;");
-		seq_printf(s, "pppoe enable;");
-		seq_printf(s, "napt enable;");
 		seq_printf(s, "gem port type;");
 		seq_printf(s, "lan port index;");
 		seq_printf(s, "max bridge index;");
@@ -5045,12 +5034,6 @@ STATIC void gpe_custom_ext_dsgem_table_entry(struct seq_file *s,
 	cprintf(s, ";%d", entry.ext_vlan_ingress_mode);
 	cprintf(s, ";%d", entry.gem_mac_swap_enable);
 	cprintf(s, ";%d", entry.gem_loopback_enable);
-	cprintf(s, ";%d", entry.fid_mask_pcpi);
-	cprintf(s, ";%d", entry.fid_mask_pcpo);
-	cprintf(s, ";%d", entry.fid_mask_vidi);
-	cprintf(s, ";%d", entry.fid_mask_vido);
-	cprintf(s, ";%d", entry.pppoe_enable);
-	cprintf(s, ";%d", entry.napt_enable);
 	cprintf(s, ";%d", entry.gem_port_type);
 	cprintf(s, ";%d", entry.lan_port_index);
 	cprintf(s, ";%d", entry.max_bridge_index);
@@ -5080,7 +5063,9 @@ STATIC void gpe_custom_ext_usgem_table_entry(struct seq_file *s,
 		seq_printf(s, "ext vlan enable;");
 		seq_printf(s, "ext vlan index;");
 		seq_printf(s, "egress queue index;");
-		seq_printf(s, "exception_profile\n");
+		seq_printf(s, "exception_profile;");
+		seq_printf(s, "us_gem_meter_enable;");
+		seq_printf(s, "us_gem_meter_id\n");
 		return;
 	}
 
@@ -5099,6 +5084,8 @@ STATIC void gpe_custom_ext_usgem_table_entry(struct seq_file *s,
 	cprintf(s, ";%d", entry.ext_vlan_index);
 	cprintf(s, ";%d", entry.egress_queue_index);
 	cprintf(s, ";%d", entry.exception_profile);
+	cprintf(s, ";%d", entry.us_gem_meter_enable);
+	cprintf(s, ";%d", entry.us_gem_meter_id);
 	seq_printf(s, "\n");
 }
 
@@ -5476,6 +5463,9 @@ STATIC void gpe_cop_table_display(struct seq_file *s,
 	if (custom_dump && raw_mode == 0)
 		custom_dump(s, -1, &m, NULL);
 
+	if (m.size > cop_tbl_cfg[entry_id].size)
+		m.size = cop_tbl_cfg[entry_id].size;
+
 	entry.instance 	= 1; /* don't care */
 	for (cnt = 0; cnt < m.size; cnt++) {
 		if (custom_dump == NULL || raw_mode != 0)
@@ -5819,6 +5809,7 @@ STATIC void gpe_custom_table_bridgeport(struct seq_file *s,
 		seq_printf(s, "no;");
 		seq_printf(s, "bridge_index;");
 		seq_printf(s, "umc_flood_disable;");
+		seq_printf(s, "umc_flood_disable_ipv6;");
 		seq_printf(s, "uuc_flood_disable;");
 		seq_printf(s, "local_switching_enable;");
 		seq_printf(s, "port_lock_enable;");
@@ -5842,7 +5833,9 @@ STATIC void gpe_custom_table_bridgeport(struct seq_file *s,
 		seq_printf(s, "meter_egress_enable;");
 		seq_printf(s, "meter_ingress_enable;");
 		seq_printf(s, "tagging_filter_egress_enable;");
-		seq_printf(s, "tagging_filter_ingress_enable\n");
+		seq_printf(s, "tagging_filter_ingress_enable;");
+		seq_printf(s, "egress_untagged_drop;");
+		seq_printf(s, "ingress_untagged_drop\n");
 		return;
 	}
 
@@ -5854,6 +5847,7 @@ STATIC void gpe_custom_table_bridgeport(struct seq_file *s,
 	seq_printf(s, "%d", e->index);
 	cprintf(s, ";%d", entry.bridge_index);
 	cprintf(s, ";%d", entry.umc_flood_disable);
+	cprintf(s, ";%d", entry.umc_flood_disable_ipv6);
 	cprintf(s, ";%d", entry.uuc_flood_disable);
 	cprintf(s, ";%d", entry.local_switching_enable);
 	cprintf(s, ";%d", entry.port_lock_enable);
@@ -5878,6 +5872,8 @@ STATIC void gpe_custom_table_bridgeport(struct seq_file *s,
 	cprintf(s, ";%d", entry.meter_ingress_enable);
 	cprintf(s, ";%d", entry.tagging_filter_egress_enable);
 	cprintf(s, ";%d", entry.tagging_filter_ingress_enable);
+	cprintf(s, ";%d", entry.egress_untagged_drop);
+	cprintf(s, ";%d", entry.ingress_untagged_drop);
 	seq_printf(s, "\n");
 }
 
@@ -5901,10 +5897,12 @@ STATIC void gpe_custom_table_lanport(struct seq_file *s,
 		seq_printf(s, "ethertype_filter_pointer;");
 		seq_printf(s, "dscp_table_pointer;");
 		seq_printf(s, "queue_marking_mode;");
+		seq_printf(s, "uni_mc_meter_enable;");
+		seq_printf(s, "uni_mc_meter_id;");
+		seq_printf(s, "uni_bc_meter_enable;");
+		seq_printf(s, "uni_bc_meter_id;");
 		seq_printf(s, "uni_except_meter_enable;");
 		seq_printf(s, "uni_except_meter_id;");
-		seq_printf(s, "igmp_except_meter_enable;");
-		seq_printf(s, "igmp_except_meter_id;");
 		seq_printf(s, "exception_profile;");
 		seq_printf(s, "acl_filter_index;");
 		seq_printf(s, "acl_filter_enable;");
@@ -5915,7 +5913,8 @@ STATIC void gpe_custom_table_lanport(struct seq_file *s,
 		seq_printf(s, "base_queue_index;");
 		seq_printf(s, "interworking_option;");
 		seq_printf(s, "interworking_index;");
-		seq_printf(s, "policer_threshold\n");
+		seq_printf(s, "per_vlan_meter_enable;");
+		seq_printf(s, "dot1_xstate\n");
 		return;
 	}
 
@@ -5937,10 +5936,12 @@ STATIC void gpe_custom_table_lanport(struct seq_file *s,
 	cprintf(s, ";%d", entry.ethertype_filter_pointer);
 	cprintf(s, ";%d", entry.dscp_table_pointer);
 	cprintf(s, ";%d", entry.queue_marking_mode);
+	cprintf(s, ";%d", entry.uni_mc_meter_enable);
+	cprintf(s, ";%d", entry.uni_mc_meter_id);
+	cprintf(s, ";%d", entry.uni_bc_meter_enable);
+	cprintf(s, ";%d", entry.uni_bc_meter_id);
 	cprintf(s, ";%d", entry.uni_except_meter_enable);
 	cprintf(s, ";%d", entry.uni_except_meter_id);
-	cprintf(s, ";%d", entry.igmp_except_meter_enable);
-	cprintf(s, ";%d", entry.igmp_except_meter_id);
 	cprintf(s, ";%d", entry.exception_profile);
 	cprintf(s, ";%d", entry.acl_filter_index);
 	cprintf(s, ";%d", entry.acl_filter_enable);
@@ -5951,7 +5952,8 @@ STATIC void gpe_custom_table_lanport(struct seq_file *s,
 	cprintf(s, ";%d", entry.base_queue_index);
 	cprintf(s, ";%d", entry.interworking_option);
 	cprintf(s, ";%d", entry.interworking_index);
-	cprintf(s, ";%d", entry.policer_threshold);
+	cprintf(s, ";%d", entry.default_bit30);
+	cprintf(s, ";%d", entry.dot1_xstate);
 	seq_printf(s, "\n");
 }
 

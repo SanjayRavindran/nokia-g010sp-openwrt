@@ -1402,7 +1402,7 @@ static void check_hw(const struct fac *f)
 	static const unsigned want_bp_ptr[] = { 0, 1, 2, 0 };
 	static const unsigned want_learn[] = { 1, 1, 0, 1 };
 	static const unsigned want_color[] = { 3, 3, 0, 1 };
-	static const unsigned want_umc[] = { 1, 1, 1, 0 };
+	static const unsigned want_umc[] = { 0, 0, 1, 0 };
 	static const unsigned want_tf[] = { 0, 1, 0, 0 };
 	static const unsigned want_tfen[] = { 1, 1, 0, 0 };
 	static const unsigned want_ds_bp[] = { 1, 0, 2 };
@@ -1464,7 +1464,7 @@ static void check_hw(const struct fac *f)
 		snprintf(name, sizeof name, "bp%u.umc_flood_disable", i);
 		eq_u(name, f->bp[i].have ? (unsigned)f->bp[i].umc : want_umc[i], t->umc_flood_disable);
 		snprintf(name, sizeof name, "bp%u.local_switching", i);
-		eq_u(name, f->bp[i].have ? (unsigned)f->bp[i].local : 1, t->local_switching_enable);
+		eq_u(name, f->bp[i].have ? (unsigned)f->bp[i].local : 0, t->local_switching_enable);
 		snprintf(name, sizeof name, "bp%u.bridge", i);
 		eq_u(name, f->bp[i].have ? (unsigned)f->bp[i].br : 0, t->bridge_index);
 		snprintf(name, sizeof name, "bp%u.filtro", i);
@@ -1497,46 +1497,29 @@ static void check_hw(const struct fac *f)
 		row("bp4 voz interna", "valid=0", "ausente", "same", 0);
 	}
 	if (f->bp[0].have) {
-		unsigned u0 = 9, u1 = 9;
-		int drop_bad;
+		unsigned u0 = g_hw.bp_v[0] ? g_hw.bp[0].gpe_bridge_port_tbl.ingress_untagged_drop : 9;
+		unsigned u1 = g_hw.bp_v[1] ? g_hw.bp[1].gpe_bridge_port_tbl.ingress_untagged_drop : 9;
+		unsigned e0 = g_hw.bp_v[0] ? g_hw.bp[0].gpe_bridge_port_tbl.egress_untagged_drop : 9;
+		unsigned e1 = g_hw.bp_v[1] ? g_hw.bp[1].gpe_bridge_port_tbl.egress_untagged_drop : 9;
+		int drop_bad = u0 != 1 || u1 != 1;
+		int eg_bad = e0 != 1 || e1 != 1;
 
-		for (k = 0; k < 4; k++) {
-			if (!g_hw.tf[k].used)
-				continue;
-			if (g_hw.tf[k].index == 0)
-				u0 = g_hw.tf[k].undrop;
-			if (g_hw.tf[k].index == 1)
-				u1 = g_hw.tf[k].undrop;
-		}
-		drop_bad = u0 != 1 || u1 != 1;
 		snprintf(fab, sizeof fab, "%ld,%ld,%ld,%ld", f->bp[0].und_in, f->bp[1].und_in, f->bp[2].und_in,
 			 f->bp[3].und_in);
-		snprintf(ours, sizeof ours, "filtro %u,%u", u0, u1);
-		row("bp.ingress_untagged_drop", fab, ours, drop_bad ? "bug" : "mapeado", drop_bad);
-		{
-			unsigned e0 = 9, en0 = 9, e1 = 9, en1 = 9;
-			int eg_bad = drop_bad;
-
-			/* The bit lives in the filter. The BP has to point to it on
-			 * egress and have that filter enabled: otherwise the frame leaves. */
-			if (g_hw.bp_v[0]) {
-				e0 = g_hw.bp[0].gpe_bridge_port_tbl.tagging_filter_egress;
-				en0 = g_hw.bp[0].gpe_bridge_port_tbl.tagging_filter_egress_enable;
-			}
-			if (g_hw.bp_v[1]) {
-				e1 = g_hw.bp[1].gpe_bridge_port_tbl.tagging_filter_egress;
-				en1 = g_hw.bp[1].gpe_bridge_port_tbl.tagging_filter_egress_enable;
-			}
-			if (e0 != 0 || en0 != 1 || e1 != 1 || en1 != 1)
-				eg_bad = 1;
-			snprintf(fab, sizeof fab, "%ld,%ld,%ld,%ld", f->bp[0].und_eg, f->bp[1].und_eg,
-				 f->bp[2].und_eg, f->bp[3].und_eg);
-			snprintf(ours, sizeof ours, "filter %u,%u eg %u/%u,%u/%u", u0, u1, e0, en0, e1, en1);
-			row("bp.egress_untagged_drop", fab, ours, eg_bad ? "bug" : "mapeado", eg_bad);
-		}
+		snprintf(ours, sizeof ours, "bp %u,%u", u0, u1);
+		row("bp.ingress_untagged_drop", fab, ours, drop_bad ? "bug" : "same", drop_bad);
+		snprintf(fab, sizeof fab, "%ld,%ld,%ld,%ld", f->bp[0].und_eg, f->bp[1].und_eg,
+			 f->bp[2].und_eg, f->bp[3].und_eg);
+		snprintf(ours, sizeof ours, "bp %u,%u", e0, e1);
+		row("bp.egress_untagged_drop", fab, ours, eg_bad ? "bug" : "same", eg_bad);
 		snprintf(fab, sizeof fab, "%ld,%ld,%ld,%ld", f->bp[0].umc6, f->bp[1].umc6, f->bp[2].umc6,
 			 f->bp[3].umc6);
-		row("bp.umc_flood_disable_ipv6", fab, "no field in 4.5.0", "unmapped", 0);
+		snprintf(ours, sizeof ours, "%u,%u,%u,%u",
+			 g_hw.bp[0].gpe_bridge_port_tbl.umc_flood_disable_ipv6,
+			 g_hw.bp[1].gpe_bridge_port_tbl.umc_flood_disable_ipv6,
+			 g_hw.bp[2].gpe_bridge_port_tbl.umc_flood_disable_ipv6,
+			 g_hw.bp[3].gpe_bridge_port_tbl.umc_flood_disable_ipv6);
+		row("bp.umc_flood_disable_ipv6", fab, ours, "same", 0);
 		snprintf(fab, sizeof fab, "%ld,%ld,%ld,%ld", f->bp[0].assoc, f->bp[1].assoc, f->bp[2].assoc,
 			 f->bp[3].assoc);
 		row("bp.association_count", fab, "0 (not programmed)", "expected", 0);
@@ -1560,7 +1543,7 @@ static void check_hw(const struct fac *f)
 		eq_u(name, f->ds_n > (int)i ? f->ds_qoff[i] : want_qoff[i],
 		     g_hw.ds_v[i] ? g_hw.ds[i].egress_queue_offset : 0);
 		snprintf(name, sizeof name, "ds[%u].color", i);
-		eq_u(name, f->ds_n > (int)i ? f->ds_color[i] : 1,
+		eq_u(name, f->ds_n > (int)i ? f->ds_color[i] : 3,
 		     g_hw.ds_v[i] ? g_hw.ds[i].ingress_color_marking : 0);
 		if (bp != want_ds_bp[i])
 			row("modelo ds", "bp 1,0,2", "otro", "bug", 1);

@@ -111,6 +111,7 @@ struct omcid_cfg {
 	const char *force_gpe_done;
 	int want_line;             /* pedir FIO_ONU_LINE_ENABLE_SET(1) */
 	int swdl_policy;           /* OMCI_SWDL_REJECT | OMCI_SWDL_STAGE_ACK */
+	const char *swdl_remote;   /* NULL or "ip:port" for remote SWDL/event capture */
 	struct init_params params;
 };
 
@@ -135,7 +136,7 @@ struct omcid {
 	int64_t id_mtime;
 	int64_t last_tick_ms;
 	struct omci_gpe *gpe;      /* NULL: gpe_apply off (the GPE is not written) */
-	char last_json[512];
+	char last_json[768];
 	char last_auth[128];       /* ultimo contenido escrito en sip_auth_path */
 };
 

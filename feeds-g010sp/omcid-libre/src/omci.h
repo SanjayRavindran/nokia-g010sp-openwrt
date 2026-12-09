@@ -192,6 +192,9 @@ void omci_encode(const struct omci_frame *frame, const struct omci_integrity *ig
 		 uint8_t out[OMCI_FRAME_LEN]);
 uint8_t omci_response_type(uint8_t mt);
 
+uint32_t omci_aal5_crc32_init(void);
+uint32_t omci_aal5_crc32_update(uint32_t crc, const uint8_t *data, size_t len);
+uint32_t omci_aal5_crc32_final(uint32_t crc);
 uint32_t omci_aal5_crc32(const uint8_t *data, size_t len);
 extern const struct omci_integrity omci_passthrough;
 extern const struct omci_integrity omci_aal5;
@@ -208,29 +211,48 @@ enum omci_swdl_policy {
 struct omci_swdl {
 	char dir[160];
 	char path[200];
+	char remote_host[64];
+	uint16_t remote_port;
 	int fd;
+	int sock_fd;
+	int event_fd;
+	uint32_t event_addr; /* network byte order IPv4 for UDP telemetry */
 	uint16_t inst;
 	uint16_t staged_inst;
 	uint32_t size, base, sections, started;
+	uint32_t completed_count;
+	uint32_t last_bytes;
 	unsigned window;
 	uint8_t policy;
 	int staged_crc_ok;
+	int last_crc_ok;
 };
+
+struct omci_gpe;
 
 struct omci_pm_io {
 	int (*ioctl_fn)(void *ctx, unsigned long cmd, void *arg, size_t len);
 	void *ctx;
+	const struct omci_gpe *gpe;
 };
 
 void omci_swdl_init(struct omci_swdl *s, const char *dir);
 void omci_swdl_set_policy(struct omci_swdl *s, enum omci_swdl_policy policy);
+int omci_swdl_set_remote(struct omci_swdl *s, const char *host_port);
 int omci_swdl_handle(struct omci_swdl *s, uint8_t action, uint16_t inst, int ack,
 		     const uint8_t *contents, uint8_t *out);
+void omci_swdl_emit_event(struct omci_swdl *s, uint8_t action, uint16_t class_id,
+			  uint16_t inst, uint16_t tci, uint8_t rc,
+			  const uint8_t req_contents[32],
+			  const uint8_t resp_contents[32]);
 
 struct omci_mib *omci_mib_new(void);
 /* dir != NULL: accept and dump the OLT's software downloads there. */
 void omci_mib_set_swdl_dir(struct omci_mib *m, const char *dir);
 void omci_mib_set_swdl_policy(struct omci_mib *m, enum omci_swdl_policy policy);
+int omci_mib_set_swdl_remote(struct omci_mib *m, const char *host_port);
+void omci_mib_swdl_stats(const struct omci_mib *m, uint32_t *count,
+			 uint32_t *last_bytes, int *last_crc_ok);
 void omci_mib_set_pm_io(struct omci_mib *m, const struct omci_pm_io *io);
 int omci_mib_set_scalar_ro(struct omci_mib *m, uint16_t class_id, uint16_t me_id,
 			   unsigned index, const uint8_t *val, size_t len);

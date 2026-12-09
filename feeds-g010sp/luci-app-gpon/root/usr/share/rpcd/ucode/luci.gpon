@@ -154,14 +154,39 @@ function read_cal_timestamp() {
 }
 
 function read_pe_version() {
-	let d = command('dmesg');
-	for (let l in split(d, '\n')) {
-		let m = match(l, /(PE\[\d+\]\s+firmware loaded\s+\S+)/);
-		if (m) return m[1];
-	}
 	let v = trim(readfile(ROOT + '/proc/driver/onu/version') || '');
 	return v != '' ? v : null;
 }
+
+function read_lct0_ip() {
+	let uci = cursor();
+	let ip = uci.get('network', 'lan', 'ipaddr');
+	uci.unload();
+	if (type(ip) == 'array' && length(ip) > 0)
+		ip = ip[0];
+	return (type(ip) == 'string' && ip != '') ? ip : null;
+}
+
+function read_sys_info() {
+	let model = trim(readfile(ROOT + '/proc/device-tree/model') || '');
+	if (model != '')
+		model = replace(model, /\x00/g, '');
+	let rel_raw = readfile(ROOT + '/etc/openwrt_release') || '';
+	let desc_m = match(rel_raw, /DISTRIB_DESCRIPTION=['"]([^'"]+)['"]/);
+	let tgt_m = match(rel_raw, /DISTRIB_TARGET=['"]([^'"]+)['"]/);
+	let ver_raw = trim(readfile(ROOT + '/proc/version') || '');
+	let k_m = match(ver_raw, /Linux version ([^ ]+)/);
+	let host = trim(readfile(ROOT + '/proc/sys/kernel/hostname') || '');
+	return {
+		model: model != '' ? model : 'Nokia G-010S-P',
+		release: desc_m ? desc_m[1] : 'OpenWrt',
+		target: tgt_m ? tgt_m[1] : 'lantiq/falcon',
+		kernel: k_m ? k_m[1] : '',
+		hostname: host != '' ? host : 'OpenWrt'
+	};
+}
+
+const SYS_INFO = read_sys_info();
 
 const methods = {
 	status: { call: function() {
@@ -170,13 +195,28 @@ const methods = {
 		for (let l in split(mtd, '\n')) {
 			if (index(l, '"factory"') >= 0) { r.factory_mtd = trim(l); break; }
 		}
+		r.system_info = SYS_INFO;
 		r.cal_timestamp = read_cal_timestamp();
 		let car = trim(readfile(ROOT + '/sys/class/net/lct0/carrier') || '');
 		r.sgmii_carrier = car == '1' ? true : (car == '0' ? false : null);
 		let mac = trim(readfile(ROOT + '/sys/class/net/lct0/address') || '');
 		r.lct0_mac = mac != '' ? mac : null;
+		r.lct0_ip = read_lct0_ip();
 		r.pe_version = read_pe_version();
 		r.omcid = read_omcid_status();
+		if (type(r.omcid) == 'object') {
+			let uci = cursor();
+			let prof = uci.get('omcid', 'main', 'mib_profile');
+			let srem = uci.get('omcid', 'main', 'swdl_remote');
+			uci.unload();
+			r.omcid.mib_profile = (type(prof) == 'string' && prof != '') ? prof : 'veip';
+			if ((type(r.omcid.swdl_remote) != 'string' || r.omcid.swdl_remote == '') &&
+			    type(srem) == 'string' && srem != '')
+				r.omcid.swdl_remote = srem;
+		}
+		r.monit = read_json_opt('/var/run/gpon-monit/status.json');
+		r.igmp = read_json_opt('/var/run/gpon-igmp/status.json');
+		r.synce_proc = trim(readfile(ROOT + '/proc/driver/onu/synce') || '') || null;
 		r.sfp_a0 = read_sfp_a0();
 		r.sfp_ddm = read_sfp_a2();
 		return r;
@@ -249,6 +289,7 @@ const methods = {
 				lct_uni: om.lct_uni ?? '3',
 				lct_capture: om.lct_capture ?? 'mgmt',
 				swdl_policy: om.swdl_policy ?? 'reject',
+				swdl_remote: om.swdl_remote ?? '',
 				gpe_max_writes: om.gpe_max_writes ?? '256',
 				gpe_window: om.gpe_window ?? '60'
 			},

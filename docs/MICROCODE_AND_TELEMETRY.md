@@ -78,3 +78,29 @@ The underlying Falcon `PEB98035` silicon and `falcon_gpe_fw.bin` microcode also 
 - **IPv6 Multicast (`MLDv1/v2`):** `tse3` supports IPv6 address reduction and hashing (`IF_IPV6_REDUCE`, `IF_IPV6HASH_SEARCH`) analogous to `gpon-igmp`.
 - **Hardware Exception Capture (`gexdump`):** Packet Engine exception trapping to CPU (`PE[0..5]` → `gexdump`).
 - **Ethernet OAM & SyncE / `1PPS` / ToD:** Built into GPE microcode (`mod_onu`) and partially wired via `/usr/sbin/gpon-sync` and `/proc/driver/onu/synce`.
+
+---
+
+## 5. Option #1 Stock `7.5.3` (`PE v9.90.6.1`) Microcode & Driver Parity + Merged LuCI Telemetry
+
+Reverse engineering of Stock `7.5.3` (`mod_onu 7.5.1.0`, `mod_optic 7.5.1.0`, `PE v9.90.6.1`) identified and resolved every bitfield, OMCI ME, optical servo, and telemetry gap:
+
+### 5.1 GPE Coprocessor & `mod_onu` Table Alignment
+- **COP Struct Layout Alignment (`gpon-onu-drv`):** Fixed `DS_GEM_PORT`, 64-bit `US_GEM_PORT`, `BRIDGE_PORT` Word 3, `LAN_PORT` 256-bit (`q_mark=3`, `dot1_xstate=1`, `per_vlan_meter=1`, `ext_vlan_inc=1`), and `TAGG` off-by-one field offsets to match `PE v9.90.6.1`, plus `gpe_sce_constants_set` and `aging_time=300s` (`onu gpeatg`).
+- **2.5G HSGMII & MTU `2000`:** Aligned `LAN_PHY_STATUS_2500_UP = 5` (`gpon-onu-drv` & `gpon-monit`) and `gpon-lan` `max_frame=2000`.
+- **`FIO_GPE_SCE_VERSION_GET` Fallback (`drv_onu_gpe.c` + `gpon-status.c`):** Because `ONU_GPE_STATUS_TABLE[ONU_GPE_STATUS_VERS]` can read `0` while `ctrl->pe_fw[idx].ver` holds the loaded firmware header, `gpe_sce_version_get()` now falls back to `ctrl->pe_fw[idx].ver` (and `gpon-status` falls back to `/lib/firmware/a2x/falcon_gpe_fw.bin` bytes `0..3`), cleanly reporting **`9.90.6.1`**.
+
+### 5.2 `mod_optic` Servo, Mutex & `loss_of_lock` Fixes
+- **Calibration & Concurrency (`gpon-optic-drv`):** Restored `calibrate.stable[]`, `table_read[]`, `dac_lock` mutex protection, `goi_lts_cfg_set` bit packing, and `EXTTEMP` LUT handling.
+- **Live BOSA `loss_of_lock` Re-Poll (`drv_optic_goi.c`, `drv_optic_bosa.c`, `drv_optic_ll_int.c`):** Previously, an early boot `IRQ INTRX: Loss Of Lock` stayed latched `true` after `O5` came up; GOI status queries now re-poll live `optic_ll_rx_lol_get()` so `loss_of_lock` accurately clears (`false`) in `O5`.
+- **Expected Cold-Boot MPD Convergence Note:** On initial laser turn-on (`t~80–89s`), `mod_optic` commonly emits a short ~8 s burst of `[optic] bias/mod regulated out of range (100 percentage) -> reset` while dual-loop MPD servos converge to the live fiber budget; this settles automatically with all 6 BOSA alarms remaining `false`.
+
+### 5.3 Zero-Rejection `omcid-libre` & Remote SWDL / Event Streaming
+- **`ME 171` Discard Treatment Parity:** Fixed `ONU_GPE_VLAN_TREATMENT_TABLE[0]` (`43 0`) to `0008000f 8708000f` (`inner_not_generate=1`, `outer_not_generate=1`, `discard_enable=1`, `taga_tpid=4`, `tagb_tpid=4`) matching `onu gpe_extvlan_translate` (`data0=0x00000010` when translated/discarded).
+- **Missing G.988 Classes (`58` total):** Added `ME 79` (auto-created/deleted alongside `ME 47`) and `ME 292` (Dot1X PM history data), eliminating all `omci rc=` rejections against live Airtel Huawei (`HWTC`) OLTs (`veip` profile required for dual Internet VLAN `100` + VoIP VLAN `660`).
+- **Remote SWDL & OMCI Event Capture (`--swdl-remote <ip:port>`):** Streams `ME 7` sections over TCP (`SWDL` `S`/`W`/`E`/`A`/`C`, I.363.5 AAL5 CRC-32 verified on the receiver, zero `/tmp` RAM consumed on the stick) and emits non-blocking `MSG_NOSIGNAL` UDP `omci_event` JSON records to an upstream router (e.g. VyOS `192.168.250.1:8765`).
+
+### 5.4 Merged `Status -> Overview` (`05_gpon.js` + Expanded `gpon-status.c`)
+- Removed the separate `GPON -> Status` menu tab and merged full ONT + microcode telemetry directly into OpenWrt's native **`Status -> Overview`** (`view/status/include/05_gpon.js`).
+- `gpon-status.c` adds `pe_fw_version`, `gpe_hw` (FSQM `fsqm_free`/`fsqm_llt_max`, `fsqm_irnicr`, `gpearb_cntr`, `aging_time`, `max_frame_size`, PDUs), `bridge_ports[]`, `microcode_parity`, `gtc_regs` (plus `rx_gem_bytes` fallback to `/proc/driver/onu/gtc` `gem_rxbcnt`), `bosa_hw` (`ith_ma`, `se_uw_ma`, 6x alarms, MPD calibration), and `driver_health` (`/proc/driver/{onu,optic}/status` FIFO/IRQ counters).
+- `05_gpon.js` executes all responsive breakpoints (Ultrawide 2-col Bento / Desktop 4-col / Tablet 2-col / Mobile stacked), client search filtering, quick-jump pills, pause toggle, `Zero Error Baseline` deltas, and rate calculations purely in the browser (`0` extra GPON CPU load, `0` external web assets).

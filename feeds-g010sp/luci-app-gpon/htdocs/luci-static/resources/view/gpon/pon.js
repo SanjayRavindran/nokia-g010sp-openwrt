@@ -73,8 +73,9 @@ return view.extend({
 		]);
 		var swdlPol = E('select', { 'class': 'cbi-input-select' }, [
 			E('option', { 'value': 'reject', 'selected': om.swdl_policy !== 'stage_ack' ? 'selected' : null }, [_('reject — reject OLT Activate/Commit (safe default)')]),
-			E('option', { 'value': 'stage_ack', 'selected': om.swdl_policy === 'stage_ack' ? 'selected' : null }, [_('stage_ack — stage in /tmp and ACK virtual ME 7 (flash untouched)')])
+			E('option', { 'value': 'stage_ack', 'selected': om.swdl_policy === 'stage_ack' ? 'selected' : null }, [_('stage_ack — capture OLT SWDL & ACK virtual ME 7 (flash untouched)')])
 		]);
+		var swdlRemote = E('input', { 'type': 'text', 'class': 'cbi-input-text', 'placeholder': '192.168.250.1:8765', 'value': String(om.swdl_remote ?? '') });
 		var lctCap = E('select', { 'class': 'cbi-input-select' }, [
 			E('option', { 'value': 'mgmt', 'selected': om.lct_capture !== 'all' ? 'selected' : null }, [_('mgmt — ARP + unicast to LCT MAC')]),
 			E('option', { 'value': 'all', 'selected': om.lct_capture === 'all' ? 'selected' : null }, [_('all — all UNI ingress to CPU (bench mode)')])
@@ -90,13 +91,14 @@ return view.extend({
 		var glEn = E('input', { 'type': 'checkbox', 'checked': gl.enabled ? 'checked' : null });
 		var glUni = E('input', { 'type': 'text', 'class': 'cbi-input-text', 'value': String(gl.uni ?? '3') });
 		var glNetdev = E('input', { 'type': 'text', 'class': 'cbi-input-text', 'value': String(gl.netdev ?? 'lct0') });
-		var glMtu = E('input', { 'type': 'text', 'class': 'cbi-input-text', 'value': String(gl.max_frame ?? '1518') });
+		var glMtu = E('input', { 'type': 'text', 'class': 'cbi-input-text', 'value': String(gl.max_frame ?? '2000') });
 		var glSpeed = E('select', { 'class': 'cbi-input-select' }, [
 			E('option', { 'value': '1000', 'selected': String(gl.speed ?? '1000') !== '2500' ? 'selected' : null }, [_('1000 — 1G SGMII (ARB_MODE_DEFAULT)')]),
 			E('option', { 'value': '2500', 'selected': String(gl.speed ?? '1000') === '2500' ? 'selected' : null }, [_('2500 — 2.5G HSGMII (ARB_MODE_GIG2_5)')])
 		]);
 
 		var eUni = E('div', { 'class': 'cbi-value-description', 'style': 'color:#c00' }, ['']);
+		var eSwdlRem = E('div', { 'class': 'cbi-value-description', 'style': 'color:#c00' }, ['']);
 		var eMax = E('div', { 'class': 'cbi-value-description', 'style': 'color:#c00' }, ['']);
 		var eWin = E('div', { 'class': 'cbi-value-description', 'style': 'color:#c00' }, ['']);
 		var eGlUni = E('div', { 'class': 'cbi-value-description', 'style': 'color:#c00' }, ['']);
@@ -107,9 +109,16 @@ return view.extend({
 			'class': 'cbi-button cbi-button-save important',
 			'click': ui.createHandlerFn(this, function() {
 				var bad = false;
-				var u = lctUni.value.trim(), mx = gpeMax.value.trim(), wn = gpeWin.value.trim();
+				var u = lctUni.value.trim(), sr = swdlRemote.value.trim(), mx = gpeMax.value.trim(), wn = gpeWin.value.trim();
 				var gu = glUni.value.trim(), gd = glNetdev.value.trim(), gm = glMtu.value.trim();
 				eUni.textContent = isIntIn(u, 0, 3) ? '' : (bad = true, _('Must be 0–3'));
+				var srOk = sr === '' || /^(\d{1,3}\.){3}\d{1,3}:\d{1,5}$/.test(sr);
+				if (srOk && sr !== '') {
+					var sp = sr.split(':');
+					var pnum = Number(sp[1]);
+					srOk = sp[0].split('.').every(function(o) { return Number(o) <= 255; }) && pnum >= 1 && pnum <= 65535;
+				}
+				eSwdlRem.textContent = srOk ? '' : (bad = true, _('Empty or IPv4:port (e.g. 192.168.250.1:8765)'));
 				eMax.textContent = isIntIn(mx, 1, 65535) ? '' : (bad = true, _('Must be 1–65535'));
 				eWin.textContent = isIntIn(wn, 1, 3600) ? '' : (bad = true, _('Must be 1–3600 seconds'));
 				eGlUni.textContent = isIntIn(gu, 0, 3) ? '' : (bad = true, _('Must be 0–3'));
@@ -129,6 +138,7 @@ return view.extend({
 						gpe_apply: gpeApply.checked ? '1' : '0',
 						mib_profile: mibProfile.value,
 						swdl_policy: swdlPol.value,
+						swdl_remote: sr,
 						lct_capture: lctCap.value,
 						lct_uni: u, gpe_max_writes: mx, gpe_window: wn
 					}),
@@ -169,6 +179,7 @@ return view.extend({
 					E('label', { 'class': 'cbi-value-title' }, [_('OMCI SWDL policy')]),
 					E('div', { 'class': 'cbi-value-field' }, [swdlPol])
 				]),
+				textRow(_('SWDL & Event Capture Target'), swdlRemote, eSwdlRem, _('Optional VyOS TCP/UDP receiver IPv4:port (e.g. 192.168.250.1:8765) to stream OLT SWDL binaries & OMCI events off-device')),
 				E('div', { 'class': 'cbi-value' }, [
 					E('label', { 'class': 'cbi-value-title' }, [_('LCT capture mode')]),
 					E('div', { 'class': 'cbi-value-field' }, [lctCap])

@@ -552,10 +552,35 @@ static int sip_auth(const struct omci_mib *m, char *user, size_t ucap, char *pas
 	return 0;
 }
 
+static void olt_vendor(const struct omci_mib *m, char *out, size_t cap)
+{
+	size_t len = 0, i, w = 0;
+	const uint8_t *v;
+
+	if (!out || !cap)
+		return;
+	out[0] = 0;
+	if (!m)
+		return;
+	v = omci_mib_scalar(m, 131, 0, 0, &len);
+	if (!v || !len)
+		return;
+	for (i = 0; i < len && w + 1 < cap; i++) {
+		uint8_t c = v[i];
+		if ((c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') ||
+		    (c >= 'a' && c <= 'z') || c == '_' || c == '-')
+			out[w++] = (char)c;
+	}
+	out[w] = 0;
+}
+
 int omcid_status_json(const struct omcid *d, char *buf, size_t cap)
 {
-	char ploam[8], onu[8], sip[64];
+	char ploam[8], onu[8], sip[64], olt[16];
 	struct omci_gpe_stats gs;
+	uint32_t scnt = 0, slast = 0;
+	int slok = 0;
+	const char *srem = d->cfg.swdl_remote ? d->cfg.swdl_remote : "";
 	const char *ids = d->id_state == IDENT_OK ? "ok" :
 			  d->id_state == IDENT_ABSENT ? "absent" : "invalid";
 
@@ -570,21 +595,28 @@ int omcid_status_json(const struct omcid *d, char *buf, size_t cap)
 	memset(&gs, 0, sizeof gs);
 	if (d->gpe)
 		omci_gpe_stats(d->gpe, &gs);
+	if (d->mib)
+		omci_mib_swdl_stats(d->mib, &scnt, &slast, &slok);
 	sip_server(d->mib, sip, sizeof sip);
+	olt_vendor(d->mib, olt, sizeof olt);
 	return snprintf(buf, cap,
 			"{\"omcid\":\"running\",\"ploam\":%s,\"onu_id\":%s,\"line_enabled\":%s,"
 			"\"identity\":\"%s\",\"pon_programmed\":%s,\"upload_done\":%s,"
 			"\"me_count\":%zu,\"reranges\":%u,"
 			"\"gpe_apply\":%s,\"gpe_writes\":%u,\"gpe_ioctls\":%u,"
 			"\"gpe_blocked\":%u,\"gpe_degraded\":%s,"
-			"\"swdl_policy\":\"%s\",\"lct_capture_state\":\"%s\",\"sip_server\":\"%s\"}\n",
+			"\"swdl_policy\":\"%s\",\"swdl_remote\":\"%s\","
+			"\"swdl_count\":%u,\"swdl_last_bytes\":%u,\"swdl_last_crc_ok\":%s,"
+			"\"lct_capture_state\":\"%s\","
+			"\"sip_server\":\"%s\",\"olt_vendor\":\"%s\"}\n",
 			ploam, onu, d->line_on ? "true" : "false", ids,
 			d->pon_programmed ? "true" : "false",
 			d->upload_done ? "true" : "false", omci_mib_len(d->mib), d->reranges,
 			d->gpe ? "true" : "false", gs.writes, gs.ioctls, gs.blocked,
 			gs.degraded ? "true" : "false",
 			d->cfg.swdl_policy == OMCI_SWDL_STAGE_ACK ? "stage_ack" : "reject",
-			lct_cap_json(d->lct_capture_state), sip);
+			srem, scnt, slast, slok ? "true" : "false",
+			lct_cap_json(d->lct_capture_state), sip, olt);
 }
 
 int omcid_consume_force_stamp(const char *path)
@@ -694,9 +726,18 @@ int omcid_serve(struct omcid *d, struct omci_transport *t, struct omci_sink *sin
 				else if (act == OMCI_MT_MIB_UPLOAD)
 					d->upload_done = 1;
 			}
-			if (omci_handle_frame(d->mib, inbuf, n, sink, ig, out) &&
-			    t->send(t, out, OMCI_FRAME_LEN) != 0)
-				return -1;
+			if (omci_handle_frame(d->mib, inbuf, n, sink, ig, out)) {
+				uint8_t ract = omci_action(out[2]);
+				if (ract != OMCI_MT_MIB_UPLOAD && ract != OMCI_MT_MIB_UPLOAD_NEXT &&
+				    ract != OMCI_MT_GET_ALL_ALARMS && ract != OMCI_MT_GET_ALL_ALARMS_NEXT &&
+				    out[8] != OMCI_RC_SUCCESS) {
+					fprintf(stderr, "omcid-libre: omci rc=%u mt=%u cls=%u me=0x%04x\n",
+						(unsigned)out[8], (unsigned)ract,
+						(unsigned)omci_be16(out + 4), (unsigned)omci_be16(out + 6));
+				}
+				if (t->send(t, out, OMCI_FRAME_LEN) != 0)
+					return -1;
+			}
 		}
 		if (rc == 2 || mono_ms() - d->last_tick_ms >= 1000) {
 			omcid_tick(d, sink);

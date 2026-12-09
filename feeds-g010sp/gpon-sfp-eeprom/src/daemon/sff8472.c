@@ -549,6 +549,7 @@ struct sff_optic_bits sff_optic_event(uint32_t id, uint32_t data0,
 {
 	struct sff_optic_bits b;
 
+	(void)data1;
 	memset(&b, 0, sizeof b);
 	if (id == 7) {
 		b.apply = 1;
@@ -558,11 +559,16 @@ struct sff_optic_bits sff_optic_event(uint32_t id, uint32_t data0,
 		b.apply = 1;
 		b.mask = 0x04;
 		b.value = data0 != 0 ? 0x04 : 0;
-	} else if (id == 4 && data0 == 12) {
-		/* Yellow temp alarm, not RX_LOS. Leave that crossing as-is. */
+	} else if (id == 4 && data0 == 2) {
+		/* OPTIC_IRQ_LOS (2): assert A2[110] bit 1 RX_LOS. */
 		b.apply = 1;
 		b.mask = 0x02;
-		b.value = data1 != 0 ? 0x02 : 0;
+		b.value = 0x02;
+	} else if (id == 4 && data0 == 1) {
+		/* OPTIC_IRQ_SD (1): clear A2[110] bit 1 RX_LOS. */
+		b.apply = 1;
+		b.mask = 0x02;
+		b.value = 0x00;
 	}
 	return b;
 }

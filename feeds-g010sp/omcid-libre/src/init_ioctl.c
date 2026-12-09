@@ -247,6 +247,7 @@ static int lct_lan_valid(void *ctx, uint32_t uni)
 	e.data.lan_port.valid = 1;
 	e.data.lan_port.default_bit30 = 1;
 	e.data.lan_port.dot1_xstate = 1;
+	e.data.lan_port.queue_marking_mode = 3;
 	return XCHG(ctx, FIO_GPE_TABLE_ENTRY_SET, e);
 }
 
@@ -319,15 +320,17 @@ static uint32_t lct_ingress_mask(uint32_t capture)
 		return 0xffffffffu;
 	return (1u << ONU_GPE_EXCEPTION_OFFSET_ARP_753) |
 	       (1u << ONU_GPE_EXCEPTION_OFFSET_ARP) |
+	       (1u << ONU_GPE_EXCEPTION_OFFSET_IGMP_MLD) |
 	       (1u << ONU_GPE_EXCEPTION_OFFSET_LOCAL_MAC);
 }
 
-/* Only ARP is copied. The rest, if any class matches, is diverted. */
+/* Only ARP and IGMP/MLD are copied (snooped). The rest is diverted to CPU. */
 static uint32_t lct_snoop(uint32_t capture, uint32_t index)
 {
 	if (capture == LCT_CAPTURE_MGMT &&
 	    (index == ONU_GPE_EXCEPTION_OFFSET_ARP_753 ||
-	     index == ONU_GPE_EXCEPTION_OFFSET_ARP))
+	     index == ONU_GPE_EXCEPTION_OFFSET_ARP ||
+	     index == ONU_GPE_EXCEPTION_OFFSET_IGMP_MLD))
 		return 1u;
 	return 0u;
 }

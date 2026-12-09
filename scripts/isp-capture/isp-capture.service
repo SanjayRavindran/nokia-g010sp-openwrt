@@ -1,0 +1,15 @@
+[Unit]
+Description=Nokia G-010S-P ISP SWDL & OMCI Capture Daemon
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /opt/gpon-isp-capture/isp_capture_daemon.py --bind-ip 192.168.250.1 --ont-ip 192.168.250.2 --port 8765 --base-dir /var/lib/gpon-isp-capture
+Restart=always
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

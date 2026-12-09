@@ -1649,8 +1649,8 @@ static void dualloop ( struct optic_control *p_ctrl, const bool reset_states )
 		}
 	} /* end for (i=OPTIC_BIAS; i<=OPTIC_MOD; i++) */
 	/* both (bias & mod) are stable -> learning criteria .. */
-	if ((p_ctrl->config.bosa.stablethreshold[OPTIC_BIAS] == false) ||
-	    (p_ctrl->config.bosa.stablethreshold[OPTIC_MOD] == false))
+	if ((p_ctrl->calibrate.stable[OPTIC_BIAS] == false) ||
+	    (p_ctrl->calibrate.stable[OPTIC_MOD] == false))
 		return;
 
 #if (OPTIC_MPD_LEARNING == ACTIVE)
@@ -1995,7 +1995,7 @@ enum optic_errorcode optic_state_set ( struct optic_control *p_ctrl,
 		break;
 	case OPTIC_STATE_TABLE_CALC:
 		i = OPTIC_TABLETYPE_IBIASIMOD;
-		if (p_ctrl->state.config_read[i] == false)
+		if (p_ctrl->state.table_read[i - OPTIC_TABLETYPE_INTERN_MIN] == false)
 			return OPTIC_STATUS_NO_STATECHANGE;
 		break;
 	case OPTIC_STATE_MODECHANGE:

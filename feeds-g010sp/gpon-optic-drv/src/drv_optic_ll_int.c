@@ -458,6 +458,11 @@ enum optic_errorcode optic_ll_int_poll ( struct optic_interrupts *irq )
 /*
 	reg = pma_intrx_r32 ( irnicr );
 */
+	if (irq->rx_lock_lost == true && irq->signal_lost == false) {
+		bool lol = true;
+		if (optic_ll_rx_lol_get(&lol) == OPTIC_STATUS_OK)
+			irq->rx_lock_lost = lol;
+	}
 	if (irq->rx_lock_lost == false) {
 		pma_intrx_w32_mask ( 0, PMA_INTRX_IRNCR_LOL, irnen);
 	}

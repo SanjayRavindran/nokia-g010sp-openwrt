@@ -28,9 +28,17 @@ cc -std=gnu11 -g -fsanitize=address,undefined -Wall -Wextra -Werror \
 	-I"$root/gpon-onu-drv/src/src/include" -I"$root/gpon-optic-drv/src/include" \
 	-I"$root/ltq-osal/include" "$here/src/gpon-status.c" -o "$tmp/gs-real"
 "$tmp/gs-real" --json | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["ploam"] is None and not d["onu_dev"], d; print("no-device ok")'
-for f in "$here"/htdocs/luci-static/resources/view/gpon/*.js; do
+for f in "$here"/htdocs/luci-static/resources/view/gpon/*.js "$here"/htdocs/luci-static/resources/view/status/include/*.js; do
 	node --check "$f" 2>/dev/null || { cp "$f" "$tmp/x.js"; node --check "$tmp/x.js"; }
 done
+if grep -rnE 'https?://' "$here/htdocs" >/dev/null 2>&1; then
+	echo "External URL found in htdocs/" >&2
+	exit 1
+fi
+if grep -q 'admin/gpon/status' "$here/root/usr/share/luci/menu.d/luci-app-gpon.json"; then
+	echo "admin/gpon/status still present in menu.d" >&2
+	exit 1
+fi
 echo js ok
 for js in "$here"/htdocs/luci-static/resources/view/gpon/identity.js "$here"/htdocs/luci-static/resources/view/gpon/sfp.js "$here"/htdocs/luci-static/resources/view/gpon/pon.js; do
 	grep -q "method: 'apply'" "$js"

@@ -265,16 +265,16 @@ STATIC enum onu_errorcode gpe_ds_gem_port_table_init(struct onu_device *p_dev)
 	uint32_t i;
 	struct gpe_table_entry entry;
 
+	BUILD_BUG_ON(sizeof(struct gpe_us_gem_port_table) != 8);
+	BUILD_BUG_ON(sizeof(struct gpe_bridge_port_table) != 16);
+	BUILD_BUG_ON(sizeof(struct gpe_ds_gem_port_table) != 16);
+
 	for (i = 0; i < ONU_GPE_DS_GEM_PORT_TABLE_SIZE; i++) {
 		memset(&entry, 0x00, sizeof(entry));
 
 		entry.id = ONU_GPE_DS_GEM_PORT_TABLE_ID;
 		entry.instance = 0xFF;
 		entry.index = i;
-		entry.data.ds_gem_port.fid_mask_pcpi = ONU_GPE_FID_INNER_PCP_MASK;
-		entry.data.ds_gem_port.fid_mask_pcpo = ONU_GPE_FID_OUTER_PCP_MASK;
-		entry.data.ds_gem_port.fid_mask_vidi = ONU_GPE_FID_INNER_VID_MASK;
-		entry.data.ds_gem_port.fid_mask_vido = ONU_GPE_FID_OUTER_VID_MASK;
 
 		ret = gpe_table_entry_set(p_dev, &entry);
 		if (ret != ONU_STATUS_OK)
@@ -4810,6 +4810,16 @@ enum onu_errorcode gpe_sce_version_get(struct onu_device *p_dev,
 	for (i = 0; i < 4; i++)
 		out->data[3-i] = (uint8_t)(tmp >> (8*i));
 
+	if (tmp == 0) {
+		uint8_t idx = (in->pid < ctrl->num_pe) ? (uint8_t)in->pid : 0;
+		if (ctrl->pe_fw[idx].ver.major || ctrl->pe_fw[idx].ver.minor) {
+			out->data[0] = ctrl->pe_fw[idx].ver.major;
+			out->data[1] = ctrl->pe_fw[idx].ver.minor;
+			out->data[2] = ctrl->pe_fw[idx].ver.patch;
+			out->data[3] = ctrl->pe_fw[idx].ver.internal;
+		}
+	}
+
 	return ONU_STATUS_OK;
 }
 
@@ -5310,8 +5320,7 @@ gpe_lan_exception_cfg_set(struct onu_device *p_dev,
 	entry.data.lan_port.uni_except_meter_id = param->uni_except_meter_id;
 	entry.data.lan_port.uni_except_meter_enable =
 						param->uni_except_meter_enable;
-	entry.data.lan_port.igmp_except_meter_id = param->igmp_except_meter_id;
-	entry.data.lan_port.igmp_except_meter_enable = param->igmp_except_meter_enable;
+	/* PE v9.90.6.1 repurposed lan_port word 1 for L4 filters (no igmp_except_meter). */
 
 	entry.id = ONU_GPE_LAN_PORT_TABLE_ID;
 	entry.index = param->lan_port_index;
@@ -5349,8 +5358,8 @@ gpe_lan_exception_cfg_get(struct onu_device *p_dev,
 	out->uni_except_meter_id = entry.data.lan_port.uni_except_meter_id;
 	out->uni_except_meter_enable =
 				entry.data.lan_port.uni_except_meter_enable;
-	out->igmp_except_meter_id = entry.data.lan_port.igmp_except_meter_id;
-	out->igmp_except_meter_enable = entry.data.lan_port.igmp_except_meter_enable;
+	out->igmp_except_meter_id = 0;
+	out->igmp_except_meter_enable = 0;
 
 	return ret;
 }

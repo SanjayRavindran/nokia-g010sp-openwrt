@@ -1859,6 +1859,9 @@ enum onu_errorcode lan_port_status_get(struct onu_device *p_dev,
 		case LAN_MODE_SPEED_1000:
 			out->link_status = LAN_PHY_STATUS_1000_UP;
 			break;
+		case LAN_MODE_SPEED_2500:
+			out->link_status = LAN_PHY_STATUS_2500_UP;
+			break;
 		default:
 			out->link_status = LAN_PHY_STATUS_UNKNOWN;
 			break;

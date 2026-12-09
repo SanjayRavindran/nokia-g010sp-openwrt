@@ -243,36 +243,8 @@ struct gpe_ds_gem_port_table {
 	    - 1: Enabled
 	*/
 	uint32_t gem_loopback_enable:1;
-	/** Forwarding ID mask, enables the inner PCP for FID calculation.
-	    - 0: Disabled
-	    - 1: Enabled
-	*/
-	uint32_t fid_mask_pcpi:1;
-	/** Forwarding ID mask, enables the outer PCP for FID calculation.
-	    - 0: Disabled
-	    - 1: Enabled
-	*/
-	uint32_t fid_mask_pcpo:1;
-	/** Forwarding ID mask, enables the inner VID for FID calculation.
-	    - 0: Disabled
-	    - 1: Enabled
-	*/
-	uint32_t fid_mask_vidi:1;
-	/** Forwarding ID mask, enables the outer VID for FID calculation.
-	    - 0: Disabled
-	    - 1: Enabled
-	*/
-	uint32_t fid_mask_vido:1;
-	/** Enables PPPoE Termination on this GEM port.
-	    - 0: No PPPoE Termination
-	    - 1: PPPoE Termination
-	*/
-	uint32_t pppoe_enable:1;
-	/** Enables NAPT on this GEM port (if NAPT is supported).
-	    - 0: No NAPT
-	    - 1: NAPT
-	*/
-	uint32_t napt_enable:1;
+	/** Unused data field, set to 0 (PE v9.90.6.1: no fid_mask/pppoe/napt bits). */
+	uint32_t unused14:6;
 	/** queue selection mode for UNI egress queues.
 	    - 0: selection based on outer PCP
 	    - 1: selection based on priority queue pointer of downstream GEM port
@@ -459,36 +431,8 @@ struct gpe_ds_gem_port_table {
 	    - 1: selection based on priority queue pointer of downstream GEM port
 	*/
 	uint32_t queue_selection_mode:1;
-	/** Enables NAPT on this GEM port (if NAPT is supported).
-	    - 0: No NAPT
-	    - 1: NAPT
-	*/
-	uint32_t napt_enable:1;
-	/** Enables PPPoE Termination on this GEM port.
-	    - 0: No PPPoE Termination
-	    - 1: PPPoE Termination
-	*/
-	uint32_t pppoe_enable:1;
-	/** Forwarding ID mask, enables the outer VID for FID calculation.
-	    - 0: Disabled
-	    - 1: Enabled
-	*/
-	uint32_t fid_mask_vido:1;
-	/** Forwarding ID mask, enables the inner VID for FID calculation.
-	    - 0: Disabled
-	    - 1: Enabled
-	*/
-	uint32_t fid_mask_vidi:1;
-	/** Forwarding ID mask, enables the outer PCP for FID calculation.
-	    - 0: Disabled
-	    - 1: Enabled
-	*/
-	uint32_t fid_mask_pcpo:1;
-	/** Forwarding ID mask, enables the inner PCP for FID calculation.
-	    - 0: Disabled
-	    - 1: Enabled
-	*/
-	uint32_t fid_mask_pcpi:1;
+	/** Unused data field, set to 0 (PE v9.90.6.1: no fid_mask/pppoe/napt bits). */
+	uint32_t unused14:6;
 	/** GEM loopback enable. The QID for Loopback must be configured in
 	    max_bridge_port_cfg0.
 	    - 0: Disabled
@@ -510,135 +454,101 @@ struct gpe_ds_gem_port_table {
 #endif
 } __PACKED__;
 
-/** ONU_GPE_US_GEM_PORT_TABLE structure definition.
+/** ONU_GPE_US_GEM_PORT_TABLE structure definition (64-bit, PE v9.90.6.1 / 7.5.1.0).
    This table handles the GEM Port ID related handling instructions for upstream data traffic.
 The index used to access this table is the GEM port index (gpix).
+COP table layout: word 0 = COP low 32 bits (config), word 1 = COP high 32 bits (valid + meter id).
 The table instance value shall be set to 1.
 */
 struct gpe_us_gem_port_table {
 #if __BYTE_ORDER == __BIG_ENDIAN
+	/* word 0 (COP low 32 bits) */
+	/** Upstream GEM meter enable.
+	    - 0: Disabled
+	    - 1: Enabled
+	*/
+	uint32_t us_gem_meter_enable:1;
+	/** Profile for ANI (WAN) egress exception processing.
+	    This points to an entry of the ONU_GPE_EXCEPTION_TABLE.
+	    Only the egress_exception_flag_mask field of this entry is used.
+	*/
+	uint32_t exception_profile:3;
+	/** Selects the decoding rule (1 of 8) for Queue Marking. Used as MSBs of
+	    the DSCP decoding table index (The 5 LSBs are the DSCP value).
+	*/
+	uint32_t dscp_table_pointer:3;
+	/** Queue marking mode, values 0 to 7 are valid.
+	    - 0: No marking
+	    - 1: Internal marking by meter
+	    - 2: DEI marking
+	    - 3: PCP 8P0D marking
+	    - 4: PCP 7P1D marking
+	    - 5: PCP 6P2D marking
+	    - 6: PCP 5P3D marking
+	    - 7: DSCP marking
+	*/
+	uint32_t queue_marking_mode:3;
+	/** Defines the usage of the inner VLAN field in the egress extended VLAN
+	    rule definition.
+	    - 0: Inner VLAN ID
+	    - 1: Reserved (do not use)
+	    - 2: Ingress port number (IPN)
+	    - 3: Received DSCP
+	*/
+	uint32_t ext_vlan_egress_mode:2;
+	/** Allow an egress extended VLAN operation to be based on the result of an
+	    ingress extended VLAN operation.
+	    - 0: VLAN operation is based on the original received data values
+	    - 1: VLAN operation is based on the result of an ingress extended VLAN
+	    operation
+	*/
+	uint32_t ext_vlan_incremental_enable:1;
+	/** Egress color marking code, values 0 to 7 are valid.
+	    - 0: No marking
+	    - 1: Internal marking
+	    - 2: DEI marking
+	    - 3: PCP 8P0D marking
+	    - 4: PCP 7P1D marking
+	    - 5: PCP 6P2D marking
+	    - 6: PCP 5P3D marking
+	    - 7: DSCP marking
+	*/
+	uint32_t egress_color_marking:3;
+	/** Extended VLAN enable, enables the VLAN configuration defined by the
+	    Extended VLAN Index (ext_vlan_index).
+	*/
+	uint32_t ext_vlan_enable:1;
+	/** Extended VLAN Index, values 0 to ONU_GPE_EXTENDED_VLAN_TABLE_SIZE - 1
+	    are valid. This index points to the ONU_GPE_EXTENDED_VLAN_TABLE.
+	*/
+	uint32_t ext_vlan_index:7;
+	/** Egress queue index, values 0 to GPON_MAX_QUEUE are valid. */
+	uint32_t egress_queue_index:8;
+	/* word 1 (COP high 32 bits) */
 	/** Entry validity.
 	    - 0: This table entry is void.
 	    - 1: This table entry is valid.
 	*/
 	uint32_t valid:1;
-	/** Profile for ANI (WAN) egress exception processing.
-	    This points to an entry of the ONU_GPE_EXCEPTION_TABLE.
-	    Only the egress_exception_flag_mask field of this entry is used.
-	*/
-	uint32_t exception_profile:3;
-	/** Selects the decoding rule (1 of 8) for Queue Marking. Used as MSBs of
-	    the DSCP decoding table index (The 5 LSBs are the DSCP value).
-	*/
-	uint32_t dscp_table_pointer:3;
-	/** Queue marking mode, values 0 to 7 are valid.
-	    - 0: No marking
-	    - 1: Internal marking by meter
-	    - 2: DEI marking
-	    - 3: PCP 8P0D marking
-	    - 4: PCP 7P1D marking
-	    - 5: PCP 6P2D marking
-	    - 6: PCP 5P3D marking
-	    - 7: DSCP marking
-	*/
-	uint32_t queue_marking_mode:3;
-	/** Defines the usage of the inner VLAN field in the egress extended VLAN
-	    rule definition.
-	    - 0: Inner VLAN ID
-	    - 1: Reserved (do not use)
-	    - 2: Ingress port number (IPN)
-	    - 3: Received DSCP
-	*/
-	uint32_t ext_vlan_egress_mode:2;
-	/** Allow an egress extended VLAN operation to be based on the result of an
-	    ingress extended VLAN operation.
-	    - 0: VLAN operation is based on the original received data values
-	    - 1: VLAN operation is based on the result of an ingress extended VLAN
-	    operation
-	*/
-	uint32_t ext_vlan_incremental_enable:1;
-	/** Egress color marking code, values 0 to 7 are valid.
-	    - 0: No marking
-	    - 1: Internal marking
-	    - 2: DEI marking
-	    - 3: PCP 8P0D marking
-	    - 4: PCP 7P1D marking
-	    - 5: PCP 6P2D marking
-	    - 6: PCP 5P3D marking
-	    - 7: DSCP marking
-	*/
-	uint32_t egress_color_marking:3;
-	/** Extended VLAN enable, enables the VLAN configuration defined by the
-	    Extended VLAN Index (ext_vlan_index).
-	*/
-	uint32_t ext_vlan_enable:1;
-	/** Extended VLAN Index, values 0 to ONU_GPE_EXTENDED_VLAN_TABLE_SIZE - 1
-	    are valid. This index points to the ONU_GPE_EXTENDED_VLAN_TABLE.
-	*/
-	uint32_t ext_vlan_index:7;
-	/** Egress queue index, values 0 to GPON_MAX_QUEUE are valid. */
-	uint32_t egress_queue_index:8;
+	/** Unused data field, set to 0. */
+	uint32_t unused1:22;
+	/** Upstream GEM meter ID (0..511). */
+	uint32_t us_gem_meter_id:9;
 #else
-	/** Egress queue index, values 0 to GPON_MAX_QUEUE are valid. */
+	/* word 0 (COP low 32 bits) */
 	uint32_t egress_queue_index:8;
-	/** Extended VLAN Index, values 0 to ONU_GPE_EXTENDED_VLAN_TABLE_SIZE - 1
-	    are valid. This index points to the ONU_GPE_EXTENDED_VLAN_TABLE.
-	*/
 	uint32_t ext_vlan_index:7;
-	/** Extended VLAN enable, enables the VLAN configuration defined by the
-	    Extended VLAN Index (ext_vlan_index).
-	*/
 	uint32_t ext_vlan_enable:1;
-	/** Egress color marking code, values 0 to 7 are valid.
-	    - 0: No marking
-	    - 1: Internal marking
-	    - 2: DEI marking
-	    - 3: PCP 8P0D marking
-	    - 4: PCP 7P1D marking
-	    - 5: PCP 6P2D marking
-	    - 6: PCP 5P3D marking
-	    - 7: DSCP marking
-	*/
 	uint32_t egress_color_marking:3;
-	/** Allow an egress extended VLAN operation to be based on the result of an
-	    ingress extended VLAN operation.
-	    - 0: VLAN operation is based on the original received data values
-	    - 1: VLAN operation is based on the result of an ingress extended VLAN
-	    operation
-	*/
 	uint32_t ext_vlan_incremental_enable:1;
-	/** Defines the usage of the inner VLAN field in the egress extended VLAN
-	    rule definition.
-	    - 0: Inner VLAN ID
-	    - 1: Reserved (do not use)
-	    - 2: Ingress port number (IPN)
-	    - 3: Received DSCP
-	*/
 	uint32_t ext_vlan_egress_mode:2;
-	/** Queue marking mode, values 0 to 7 are valid.
-	    - 0: No marking
-	    - 1: Internal marking by meter
-	    - 2: DEI marking
-	    - 3: PCP 8P0D marking
-	    - 4: PCP 7P1D marking
-	    - 5: PCP 6P2D marking
-	    - 6: PCP 5P3D marking
-	    - 7: DSCP marking
-	*/
 	uint32_t queue_marking_mode:3;
-	/** Selects the decoding rule (1 of 8) for Queue Marking. Used as MSBs of
-	    the DSCP decoding table index (The 5 LSBs are the DSCP value).
-	*/
 	uint32_t dscp_table_pointer:3;
-	/** Profile for ANI (WAN) egress exception processing.
-	    This points to an entry of the ONU_GPE_EXCEPTION_TABLE.
-	    Only the egress_exception_flag_mask field of this entry is used.
-	*/
 	uint32_t exception_profile:3;
-	/** Entry validity.
-	    - 0: This table entry is void.
-	    - 1: This table entry is valid.
-	*/
+	uint32_t us_gem_meter_enable:1;
+	/* word 1 (COP high 32 bits) */
+	uint32_t us_gem_meter_id:9;
+	uint32_t unused1:22;
 	uint32_t valid:1;
 #endif
 } __PACKED__;
@@ -878,133 +788,33 @@ struct gpe_bridge_port_table {
 	    - 6-15: Reserved for future releases
 	*/
 	uint32_t forwarding_method:4;
-	/** Unknown Multicast (umc) Flooding Disable.
-	    If this function is enabled, incoming packets with unknown MAC multicast
-	    destination addresses are according to the programmed flood map of the
-	    related bridge (flooding_bridge_port_enable).
-	    If disabled, incoming packets are dropped, if the MAC multicast
-	    destination address is unknown.
-	    - 0: Flooding enabled
-	    - 1: Flooding disabled
-	*/
-	uint32_t umc_flood_disable:1;
-	uint32_t umc_flood_disable_ipv6:1;
-	uint32_t egress_untagged_drop:1;
-	uint32_t ingress_untagged_drop:1;
-	/** Egress Meter enable.
-	    - 0: Disabled
-	    - 1: Enabled
-	*/
-	uint32_t meter_egress_enable:1;
-	/** Ingress Meter enable.
-	    - 0: Disabled
-	    - 1: Enabled
-	*/
-	uint32_t meter_ingress_enable:1;
-	/** Egress VLAN tagging filter enable.
-	    - 0: Disabled
-	    - 1: Enabled
-	*/
-	uint32_t tagging_filter_egress_enable:1;
-	/** Ingress VLAN tagging filter enable.
-	    - 0: Disabled
-	    - 1: Enabled
-	*/
-	uint32_t tagging_filter_ingress_enable:1;
-	/** Unknown Unicast (uuc) Flooding Disable.
-	    If this function is enabled, incoming packets with unknown MAC unicast
-	    destination addresses are flooded according to the programmed flood map
-	    of the related bridge (flooding_bridge_port_enable).
-	    If disabled, incoming packets are dropped, if the MAC unicast
-	    destination address is unknown.
-	    - 0: Flooding enabled
-	    - 1: Flooding disabled
-	*/
-	uint32_t uuc_flood_disable:1;
-	/** Local switching enable (switching between UNI ports).
-	    This setting controls the switching between LAN-side ports that are
-	    connected to the same bridge. Local switching is never been done between
-	    LAN-side bridge ports that are connected to different bridges.
-	    - 0: Disabled
-	    - 1: Enabled
-	*/
-	uint32_t local_switching_enable:1;
-	/** Enables duplicate MAC address detection and relearning prevention for a
-	    bridge port (port locking). It is copied to all dynamic forwarding table
-	    entries resulting from this ingress bridge port.
-	    - 0: Disabled
-	    - 1: Enabled
-	*/
+	/* PE v9.90.6.1 Word 3 low 12 bits (b11..b0) */
 	uint32_t port_lock_enable:1;
-	/** Learning Enable.
-	    - 0: Disabled
-	    - 1: Enabled
-	*/
+	uint32_t umc_flood_disable_ipv6:1;
+	uint32_t meter_egress_enable:1;
+	uint32_t local_switching_enable:1;
+	uint32_t egress_untagged_drop:1;
+	uint32_t tagging_filter_egress_enable:1;
+	uint32_t meter_ingress_enable:1;
+	uint32_t umc_flood_disable:1;
+	uint32_t uuc_flood_disable:1;
+	uint32_t ingress_untagged_drop:1;
+	uint32_t tagging_filter_ingress_enable:1;
 	uint32_t learning_enable:1;
 #else
-	/** Learning Enable.
-	    - 0: Disabled
-	    - 1: Enabled
-	*/
+	/* PE v9.90.6.1 Word 3 low 12 bits (b0..b11) */
 	uint32_t learning_enable:1;
-	/** Enables duplicate MAC address detection and relearning prevention for a
-	    bridge port (port locking). It is copied to all dynamic forwarding table
-	    entries resulting from this ingress bridge port.
-	    - 0: Disabled
-	    - 1: Enabled
-	*/
-	uint32_t port_lock_enable:1;
-	/** Local switching enable (switching between UNI ports).
-	    This setting controls the switching between LAN-side ports that are
-	    connected to the same bridge. Local switching is never been done between
-	    LAN-side bridge ports that are connected to different bridges.
-	    - 0: Disabled
-	    - 1: Enabled
-	*/
-	uint32_t local_switching_enable:1;
-	/** Unknown Unicast (uuc) Flooding Disable.
-	    If this function is enabled, incoming packets with unknown MAC unicast
-	    destination addresses are flooded according to the programmed flood map
-	    of the related bridge (flooding_bridge_port_enable).
-	    If disabled, incoming packets are dropped, if the MAC unicast
-	    destination address is unknown.
-	    - 0: Flooding enabled
-	    - 1: Flooding disabled
-	*/
-	uint32_t uuc_flood_disable:1;
-	/** Ingress VLAN tagging filter enable.
-	    - 0: Disabled
-	    - 1: Enabled
-	*/
 	uint32_t tagging_filter_ingress_enable:1;
-	/** Egress VLAN tagging filter enable.
-	    - 0: Disabled
-	    - 1: Enabled
-	*/
-	uint32_t tagging_filter_egress_enable:1;
-	/** Ingress Meter enable.
-	    - 0: Disabled
-	    - 1: Enabled
-	*/
-	uint32_t meter_ingress_enable:1;
-	/** Egress Meter enable.
-	    - 0: Disabled
-	    - 1: Enabled
-	*/
-	uint32_t meter_egress_enable:1;
 	uint32_t ingress_untagged_drop:1;
-	uint32_t egress_untagged_drop:1;
-	uint32_t umc_flood_disable_ipv6:1;
-	/** Unknown Multicast (umc) Flooding Disable.
-	    If this function is enabled, incoming packets with unknown MAC multicast
-	    destination addresses are according to the programmed flood map of the
-	    related bridge (flooding_bridge_port_enable).
-	    If disabled, incoming packets are dropped, if the MAC multicast
-	    destination address is unknown.
-	    - 0: Flooding enabled
-	    - 1: Flooding disabled
-	*/
+	uint32_t uuc_flood_disable:1;
 	uint32_t umc_flood_disable:1;
+	uint32_t meter_ingress_enable:1;
+	uint32_t tagging_filter_egress_enable:1;
+	uint32_t egress_untagged_drop:1;
+	uint32_t local_switching_enable:1;
+	uint32_t meter_egress_enable:1;
+	uint32_t umc_flood_disable_ipv6:1;
+	uint32_t port_lock_enable:1;
 	/** Forwarding method.
 	    - 0: Layer 2 - MAC address and VLAN (FID)
 	    - 1: Layer 2 - MAC address only
@@ -1152,11 +962,7 @@ struct gpe_tagging_filter_table {
 	    - 1: Enabled, all tagged frames are passed without table lookup.
 	*/
 	uint32_t tagged_pass_enable:1;
-	/** This bit controls the handling of untagged frames.
-	    The setting does not affect the handling of tagged frames.
-	    - 0: Disabled, all untagged frames are passed.
-	    - 1: Enabled, all untagged frames are dropped.
-	*/
+	/* Unused in PE v9.90.6.1 (moved to bridge_port_table); keep 0 */
 	uint32_t untagged_drop_enable:1;
 	/** TCI mask, any 16-bit value is valid, useful values are.
 	    - 0xFFFF: use all bits
@@ -1186,11 +992,7 @@ struct gpe_tagging_filter_table {
 	    - 0xE000: use PCP only (ignore VID and DEI)
 	*/
 	uint32_t tci_mask:16;
-	/** This bit controls the handling of untagged frames.
-	    The setting does not affect the handling of tagged frames.
-	    - 0: Disabled, all untagged frames are passed.
-	    - 1: Enabled, all untagged frames are dropped.
-	*/
+	/* Unused in PE v9.90.6.1 (moved to bridge_port_table); keep 0 */
 	uint32_t untagged_drop_enable:1;
 	/** Enable passing of all tagged frames.
 	    - 0: Disabled, tagged frames are compared to table entries.
@@ -3307,25 +3109,42 @@ The table instance value shall be set to.
 */
 struct gpe_lan_port_table {
 #if __BYTE_ORDER == __BIG_ENDIAN
-	/* stock 7.5.3 PE v9.90.6.1 256-bit layout (decoded from mod_onu 7.5.3) */
+	/* stock 7.5.3 PE v9.90.6.1 256-bit layout (decoded from mod_onu 7.5.1.0) */
 	/* word 0 */
 	uint32_t valid:1;
-	uint32_t default_bit30:1;
-	uint32_t policer_threshold:20;
+	uint32_t default_bit30:1; /* PE v9.90.6.1: per_vlan_meter_enable */
+	uint32_t uni_mc_meter_enable:1;
+	uint32_t uni_mc_meter_id:9;
+	uint32_t uni_bc_meter_enable:1;
+	uint32_t uni_bc_meter_id:9;
 	uint32_t uni_except_meter_enable:1;
 	uint32_t uni_except_meter_id:9;
 	/* word 1 */
-	uint32_t unused3:22;
-	uint32_t igmp_except_meter_enable:1;
-	uint32_t igmp_except_meter_id:9;
+	uint32_t l4_dpfilter_table_enable_egress:1;
+	uint32_t l4_dpfilter_table_mode_egress:1;
+	uint32_t l4_dpfilter_table_pointer_egress:6;
+	uint32_t l4_spfilter_table_enable_egress:1;
+	uint32_t l4_spfilter_table_mode_egress:1;
+	uint32_t l4_spfilter_table_pointer_egress:6;
+	uint32_t l4_dpfilter_table_enable_ingress:1;
+	uint32_t l4_dpfilter_table_mode_ingress:1;
+	uint32_t l4_dpfilter_table_pointer_ingress:6;
+	uint32_t l4_spfilter_table_enable_ingress:1;
+	uint32_t l4_spfilter_table_mode_ingress:1;
+	uint32_t l4_spfilter_table_pointer_ingress:6;
 	/* word 2 */
-	uint32_t word2_hi:13;
+	uint32_t unused2_a:1;
+	uint32_t vinax_tag_enable:1;
+	uint32_t nto1_vlan_learning_enable:1;
+	uint32_t unused2_b:3;
+	uint32_t ext_vlan_mc_index_egress:7;
 	uint32_t exception_profile:3;
-	uint32_t word2_mid:10;
+	uint32_t unused2_c:3;
+	uint32_t ext_vlan_mc_index_ingress:7;
 	uint32_t dscp_table_pointer:3;
 	uint32_t queue_marking_mode:3;
 	/* word 3 */
-	uint32_t word3_a:1;
+	uint32_t ext_vlan_mc_enable_ingress:1;
 	uint32_t lan_mac_swap_enable:1;
 	uint32_t lan_loopback_enable:1;
 	uint32_t ethertype_filter_enable:1;
@@ -3339,11 +3158,12 @@ struct gpe_lan_port_table {
 	uint32_t ext_vlan_enable_ingress:1;
 	uint32_t ext_vlan_index_ingress:7;
 	/* word 4 */
-	uint32_t word4_a:3;
+	uint32_t unused4_a:3;
 	uint32_t dot1_xstate:1;
-	uint32_t word4_b:1;
+	uint32_t ext_vlan_mc_enable_egress:1;
 	uint32_t pppoe_filter_enable:1;
-	uint32_t word4_c:10;
+	uint32_t cfm_meter_enable:1;
+	uint32_t cfm_meter_id:9;
 	uint32_t base_queue_index:8;
 	uint32_t interworking_option:1;
 	uint32_t interworking_index:7;
@@ -3363,19 +3183,40 @@ struct gpe_lan_port_table {
 	/* word 7 */
 	uint32_t local_mac_lo:32;
 #else
+	/* word 0 */
 	uint32_t uni_except_meter_id:9;
 	uint32_t uni_except_meter_enable:1;
-	uint32_t policer_threshold:20;
+	uint32_t uni_bc_meter_id:9;
+	uint32_t uni_bc_meter_enable:1;
+	uint32_t uni_mc_meter_id:9;
+	uint32_t uni_mc_meter_enable:1;
 	uint32_t default_bit30:1;
 	uint32_t valid:1;
-	uint32_t igmp_except_meter_id:9;
-	uint32_t igmp_except_meter_enable:1;
-	uint32_t unused3:22;
+	/* word 1 */
+	uint32_t l4_spfilter_table_pointer_ingress:6;
+	uint32_t l4_spfilter_table_mode_ingress:1;
+	uint32_t l4_spfilter_table_enable_ingress:1;
+	uint32_t l4_dpfilter_table_pointer_ingress:6;
+	uint32_t l4_dpfilter_table_mode_ingress:1;
+	uint32_t l4_dpfilter_table_enable_ingress:1;
+	uint32_t l4_spfilter_table_pointer_egress:6;
+	uint32_t l4_spfilter_table_mode_egress:1;
+	uint32_t l4_spfilter_table_enable_egress:1;
+	uint32_t l4_dpfilter_table_pointer_egress:6;
+	uint32_t l4_dpfilter_table_mode_egress:1;
+	uint32_t l4_dpfilter_table_enable_egress:1;
+	/* word 2 */
 	uint32_t queue_marking_mode:3;
 	uint32_t dscp_table_pointer:3;
-	uint32_t word2_mid:10;
+	uint32_t ext_vlan_mc_index_ingress:7;
+	uint32_t unused2_c:3;
 	uint32_t exception_profile:3;
-	uint32_t word2_hi:13;
+	uint32_t ext_vlan_mc_index_egress:7;
+	uint32_t unused2_b:3;
+	uint32_t nto1_vlan_learning_enable:1;
+	uint32_t vinax_tag_enable:1;
+	uint32_t unused2_a:1;
+	/* word 3 */
 	uint32_t ext_vlan_index_ingress:7;
 	uint32_t ext_vlan_enable_ingress:1;
 	uint32_t ext_vlan_index_egress:7;
@@ -3388,26 +3229,31 @@ struct gpe_lan_port_table {
 	uint32_t ethertype_filter_enable:1;
 	uint32_t lan_loopback_enable:1;
 	uint32_t lan_mac_swap_enable:1;
-	uint32_t word3_a:1;
+	uint32_t ext_vlan_mc_enable_ingress:1;
+	/* word 4 */
 	uint32_t interworking_index:7;
 	uint32_t interworking_option:1;
 	uint32_t base_queue_index:8;
-	uint32_t word4_c:10;
+	uint32_t cfm_meter_id:9;
+	uint32_t cfm_meter_enable:1;
 	uint32_t pppoe_filter_enable:1;
-	uint32_t word4_b:1;
+	uint32_t ext_vlan_mc_enable_egress:1;
 	uint32_t dot1_xstate:1;
-	uint32_t word4_a:3;
+	uint32_t unused4_a:3;
+	/* word 5 */
 	uint32_t ext_vlan_index_egress2:7;
 	uint32_t ext_vlan_enable_egress2:1;
 	uint32_t ext_vlan_mode_egress2:2;
 	uint32_t word5_b:17;
 	uint32_t lan_port_traffic_disable:1;
 	uint32_t word5_a:4;
+	/* word 6 */
 	uint32_t local_mac_hi:16;
 	uint32_t acl_filter_index_end:7;
 	uint32_t acl_filter_mode:1;
 	uint32_t acl_filter_index:7;
 	uint32_t acl_filter_enable:1;
+	/* word 7 */
 	uint32_t local_mac_lo:32;
 #endif
 } __PACKED__;

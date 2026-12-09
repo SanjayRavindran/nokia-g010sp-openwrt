@@ -1634,7 +1634,8 @@ static void arm_lct_cap(void)
 	g_cap.answer_lan = 1;
 	g_cap.lan_seed.default_bit30 = 1;
 	g_cap.lan_seed.dot1_xstate = 1;
-	g_cap.lan_seed.policer_threshold = 0x12345;
+	g_cap.lan_seed.uni_mc_meter_id = 0x123;
+	g_cap.lan_seed.uni_bc_meter_id = 0x45;
 	g_cap.lan_seed.base_queue_index = 0x2a;
 	g_cap.lan_seed.valid = 0;
 }
@@ -1782,7 +1783,8 @@ static void expect_lct(uint32_t uni, uint32_t capture)
 	_Static_assert((int)WANT_N <= (int)IOC_KEEP, "IOC_KEEP no alcanza");
 	_Static_assert(WANT_N == 54, "el comentario del conteo");
 	_Static_assert(((1u << 15) | (1u << ONU_GPE_EXCEPTION_OFFSET_ARP) |
-			(1u << ONU_GPE_EXCEPTION_OFFSET_LOCAL_MAC)) == 0x10018000u,
+			(1u << ONU_GPE_EXCEPTION_OFFSET_IGMP_MLD) |
+			(1u << ONU_GPE_EXCEPTION_OFFSET_LOCAL_MAC)) == 0x10818000u,
 		       "mascara mgmt");
 	_Static_assert((((1u << ONU_GPE_EXCEPTION_OFFSET_ARP) |
 			 (1u << ONU_GPE_EXCEPTION_OFFSET_LOCAL_MAC)) &
@@ -1845,7 +1847,8 @@ static void expect_lct(uint32_t uni, uint32_t capture)
 		q.exception_index = i;
 		q.exception_queue = qid;
 		q.snooping_enable = (capture == LCT_CAPTURE_MGMT &&
-				     (i == 15 || i == ONU_GPE_EXCEPTION_OFFSET_ARP)) ? 1u : 0u;
+				     (i == 15 || i == ONU_GPE_EXCEPTION_OFFSET_ARP ||
+				      i == ONU_GPE_EXCEPTION_OFFSET_IGMP_MLD)) ? 1u : 0u;
 		CHECK(g_cap.item[n].cmd == FIO_GPE_EXCEPTION_QUEUE_CFG_SET, "cola de excepcion");
 		CHECK(g_cap.item[n].len == sizeof q && memcmp(g_cap.item[n].raw, &q, sizeof q) == 0,
 		      q.snooping_enable ? "indice ARP, cola 168, snooping" :
@@ -1868,6 +1871,7 @@ static void expect_lct(uint32_t uni, uint32_t capture)
 	set.index = uni;
 	want_lan = g_cap.lan_seed;
 	want_lan.valid = 1;
+	want_lan.queue_marking_mode = 3;
 	set.data.lan_port = want_lan;
 	CHECK(n < (unsigned)g_cap.nitem && g_cap.item[n].cmd == FIO_GPE_TABLE_ENTRY_SET,
 	      "el valid se escribe antes del exception cfg");
@@ -1909,6 +1913,7 @@ static void expect_lct(uint32_t uni, uint32_t capture)
 	prof.exception_profile = uni;
 	prof.ingress_exception_mask = capture == LCT_CAPTURE_ALL ? 0xffffffffu :
 		((1u << 15) | (1u << ONU_GPE_EXCEPTION_OFFSET_ARP) |
+		 (1u << ONU_GPE_EXCEPTION_OFFSET_IGMP_MLD) |
 		 (1u << ONU_GPE_EXCEPTION_OFFSET_LOCAL_MAC));
 	prof.egress_exception_mask = 0;
 	CHECK(g_cap.item[n].cmd == FIO_GPE_EXCEPTION_PROFILE_CFG_SET, "la mascara de captura es el ultimo ioctl");
@@ -2006,7 +2011,7 @@ static void test_lct_ioctl_payload(void)
 				continue;
 			nonzero++;
 			CHECK(k == g_cap.nitem - 1, "la máscara pedida sigue siendo el último ioctl");
-			CHECK(prof.exception_profile == 3 && prof.ingress_exception_mask == 0x10018000u,
+			CHECK(prof.exception_profile == 3 && prof.ingress_exception_mask == 0x10818000u,
 			      "mgmt después del reintento");
 		}
 		CHECK(nonzero == 1, "una sola máscara de captura");

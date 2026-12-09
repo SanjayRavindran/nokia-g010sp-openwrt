@@ -20,9 +20,20 @@ static int mock_hw_op(void *ctx, int add, uint32_t fid, uint32_t lan_port, const
 	g_calls[g_ncalls].add = add;
 	g_calls[g_ncalls].fid = fid;
 	g_calls[g_ncalls].lan_port = lan_port;
+	g_calls[g_ncalls].ip[0] = ip[0];
 	memcpy(g_calls[g_ncalls].ip, ip, 4);
 	g_ncalls++;
 	return 0;
+}
+
+static int mock_fid_lookup(void *ctx, uint16_t vid, uint32_t *fid)
+{
+	(void)ctx;
+	if (vid == 100) {
+		*fid = 7;
+		return 0;
+	}
+	return -1;
 }
 
 static size_t build_igmp_pkt(uint8_t *out, uint16_t vlan, const uint8_t *igmp, size_t ilen)
@@ -76,6 +87,7 @@ int main(void)
 	c.cfg.fast_leave = 1;
 	c.cfg.status_path = "/tmp/test-gpon-igmp-status.json";
 	c.hw_op = mock_hw_op;
+	c.fid_lookup = mock_fid_lookup;
 
 	/* 1. Link-local 224.0.0.22 MUST be bypassed (RFC 4541 §2.1.2) */
 	memset(ig, 0, 8);
@@ -88,7 +100,7 @@ int main(void)
 	ig[4] = 239; ig[5] = 1; ig[6] = 2; ig[7] = 3;
 	n = build_igmp_pkt(pkt, 100, ig, 8);
 	assert(igmp_process_frame(&c, pkt, n, 100) == 0);
-	assert(g_ncalls == 1 && g_calls[0].add == 1 && g_calls[0].ip[0] == 239 && g_calls[0].ip[3] == 3);
+	assert(g_ncalls == 1 && g_calls[0].add == 1 && g_calls[0].fid == 7 && g_calls[0].ip[0] == 239 && g_calls[0].ip[3] == 3);
 
 	/* 3. Bad IGMP checksum rejected */
 	pkt[n - 1] ^= 0xff;
@@ -112,11 +124,11 @@ int main(void)
 	assert(igmp_process_frame(&c, pkt, n, 106) == 0);
 	assert(g_ncalls == 2);
 
-	/* 6. Fast leave 239.1.2.3 -> DELETE */
+	/* 6. Fast leave 239.1.2.3 on VLAN 100 -> DELETE fid 7 */
 	ig[0] = 0x17; ig[4] = 239; ig[5] = 1; ig[6] = 2; ig[7] = 3;
-	n = build_igmp_pkt(pkt, 0, ig, 8);
+	n = build_igmp_pkt(pkt, 100, ig, 8);
 	assert(igmp_process_frame(&c, pkt, n, 107) == 0);
-	assert(g_ncalls == 3 && g_calls[2].add == 0 && g_calls[2].ip[3] == 3);
+	assert(g_ncalls == 3 && g_calls[2].add == 0 && g_calls[2].fid == 7 && g_calls[2].ip[3] == 3);
 
 	/* 7. Aging timeout of 239.9.9.9 after GMI (2*10+5 = 25s -> expires at 130) */
 	igmp_tick(&c, 130);

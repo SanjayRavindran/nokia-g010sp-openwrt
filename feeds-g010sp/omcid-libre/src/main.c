@@ -116,7 +116,7 @@ static int run_daemon(int argc, char **argv)
 	uint32_t v;
 	uint32_t gpe_max = GPE_DEF_MAX_WRITES, gpe_win = GPE_DEF_WINDOW_S;
 	int gpe_apply = 0, voice_bp = 0, swdl_policy = OMCI_SWDL_REJECT;
-	const char *swdl_dir = NULL;
+	const char *swdl_dir = NULL, *swdl_remote = NULL;
 	static int pm_fd;
 	struct omci_pm_io pm_io;
 	int i, rc = 1;
@@ -168,6 +168,9 @@ static int run_daemon(int argc, char **argv)
 			i++;
 		} else if (val && strcmp(a, "--swdl-dir") == 0) {
 			swdl_dir = val;
+			i++;
+		} else if (val && strcmp(a, "--swdl-remote") == 0) {
+			swdl_remote = val;
 			i++;
 		} else if (val && strcmp(a, "--swdl-policy") == 0) {
 			if (strcmp(val, "stage_ack") == 0)
@@ -256,14 +259,22 @@ static int run_daemon(int argc, char **argv)
 		return 1;
 	}
 	cfg.swdl_policy = swdl_policy;
+	cfg.swdl_remote = swdl_remote;
 	if (swdl_dir)
 		omci_mib_set_swdl_dir(mib, swdl_dir);
+	if (swdl_remote && omci_mib_set_swdl_remote(mib, swdl_remote) != 0) {
+		fprintf(stderr, "omcid-libre: invalid --swdl-remote (expected A.B.C.D:PORT): %s\n",
+			swdl_remote);
+		omci_mib_free(mib);
+		return 2;
+	}
 	omci_mib_set_swdl_policy(mib, (enum omci_swdl_policy)swdl_policy);
-	if (swdl_dir || swdl_policy == OMCI_SWDL_STAGE_ACK)
+	if (swdl_dir || swdl_remote || swdl_policy == OMCI_SWDL_STAGE_ACK)
 		fprintf(stderr,
-			"omcid-libre: swdl_policy=%s swdl-dir=%s (flash untouched)\n",
+			"omcid-libre: swdl_policy=%s swdl-dir=%s swdl-remote=%s (flash untouched)\n",
 			swdl_policy == OMCI_SWDL_STAGE_ACK ? "stage_ack" : "reject",
-			swdl_dir ? swdl_dir : "/tmp/omcid-swdl");
+			swdl_dir ? swdl_dir : "(auto)",
+			swdl_remote ? swdl_remote : "none");
 	if (onu_hw_ioctl_open(&hw, dev, err, sizeof err) != 0) {
 		fprintf(stderr, "omcid-libre: %s\n", err);
 		omci_mib_free(mib);
@@ -314,6 +325,8 @@ static int run_daemon(int argc, char **argv)
 			fprintf(stderr,
 				"omcid-libre: could not set valid=0 on the inherited BP 4 / LAN 4\n");
 		omci_gpe_attach(gpe, mib);
+		pm_io.gpe = gpe;
+		omci_mib_set_pm_io(mib, &pm_io);
 		omcid_set_gpe(&d, gpe);
 		fprintf(stderr,
 			"omcid-libre: gpe_apply=1: the OLT programs the GPE (limit %u writes/%u s, voice %s)\n",
@@ -352,7 +365,7 @@ static int frames_mode(int argc, char **argv)
 	struct gpe_io gio;
 	char err[256];
 	uint32_t gpe_max = GPE_DEF_MAX_WRITES, gpe_win = GPE_DEF_WINDOW_S, v;
-	int npos = 0, gpe_apply = 0, voice_bp = 0, i, gpe_fd = -1, devfd = -1;
+	int npos = 0, gpe_apply = 0, voice_bp = 0, lct_uni = -1, i, gpe_fd = -1, devfd = -1;
 
 	memset(&transport, 0, sizeof transport);
 	for (i = 2; i < argc; i++) {
@@ -378,6 +391,13 @@ static int frames_mode(int argc, char **argv)
 				return 2;
 			}
 			dev_path = argv[++i];
+		} else if (strcmp(a, "--lct-uni") == 0) {
+			if (i + 1 >= argc || parse_u32(argv[i + 1], &v) != 0 || v > 3) {
+				fprintf(stderr, "omcid-libre: invalid --lct-uni\n");
+				return 2;
+			}
+			lct_uni = (int)v;
+			i++;
 		} else if (a[0] == '-') {
 			die_usage();
 			return 1;
@@ -432,6 +452,8 @@ static int frames_mode(int argc, char **argv)
 			return 1;
 		}
 		omci_gpe_set_limit(gpe, gpe_max, gpe_win);
+		if (lct_uni >= 0)
+			omci_gpe_set_data_lan(lct_uni);
 		omci_gpe_set_sink(gpe, &sink);
 		/* --frames is not a respawn: there is no earlier gpe_init to keep. */
 		omci_gpe_arm(gpe, voice_bp, 0);

@@ -195,11 +195,11 @@ enum optic_errorcode mm_laser_temperature_get ( struct optic_device *p_dev,
 
 	if (temp < p_ctrl->config.range.tabletemp_extcorr_min) {
 		param->temperature = 0xFFFF;
-            	return OPTIC_STATUS_INTTEMP_UNDERRUN;
+            	return OPTIC_STATUS_EXTTEMP_UNDERRUN;
 	}
 	if (temp > p_ctrl->config.range.tabletemp_extcorr_max) {
 		param->temperature = 0xFFFF;
-            	return OPTIC_STATUS_INTTEMP_OVERFLOW;
+            	return OPTIC_STATUS_EXTTEMP_OVERFLOW;
 	}
 
 	param->temperature = temp;

@@ -176,7 +176,7 @@ static void test_default_image(void)
 	sfp_cfg_init(&cfg);
 	CHECK(cfg.host_quirk == 0);	/* R3b A5: off by default */
 	sfp_cfg_build(&cfg, a0, a2);
-	CHECK(sff_field_empty(a0 + 20, 16) && sff_field_empty(a0 + 40, 16));
+	CHECK(k_match("ALCL", a0 + 20, 16) && k_match("G-010S-P", a0 + 40, 16));
 	CHECK(!k_match("HUAWEI", a0 + 20, 16));
 	CHECK(a0[92] == 0x68 && (a0[92] & 0x04) == 0);	/* R3b A1 */
 	CHECK(a0[63] == sum_of(a0, 63) && a0[95] == sum_of(a0 + 64, 31));
@@ -230,8 +230,8 @@ static void test_profiles_and_identity(void)
 	sfp_cfg_init(&cfg);
 	cfg.host_quirk = 0;
 	sfp_cfg_build(&cfg, a0, a2);
-	CHECK(sff_field_empty(a0 + 20, 16));
-	CHECK(sff_field_empty(a0 + 40, 16));
+	CHECK(k_match("ALCL", a0 + 20, 16));
+	CHECK(k_match("G-010S-P", a0 + 40, 16));
 	CHECK(!k_match("HUAWEI", a0 + 20, 16));
 	CHECK(a0[6] == 0x02 && a0[12] == 10);
 
@@ -498,9 +498,11 @@ static void test_laser_and_events(void)
 	CHECK(b.apply && b.value == 0);
 	b = sff_optic_event(8, 3, 0);
 	CHECK(b.mask == 0x04 && b.value == 0x04);
+	b = sff_optic_event(4, 2, 0);
+	CHECK(b.apply && b.mask == 0x02 && b.value == 0x02);
+	b = sff_optic_event(4, 1, 0);
+	CHECK(b.apply && b.mask == 0x02 && b.value == 0x00);
 	b = sff_optic_event(4, 12, 1);
-	CHECK(b.mask == 0x02 && b.value == 0x02);
-	b = sff_optic_event(4, 11, 1);
 	CHECK(!b.apply);
 	b = sff_optic_event(6, 1, 1);
 	CHECK(!b.apply);
@@ -565,7 +567,7 @@ static void test_uci_files(void)
 	CHECK(cfg.sync_option == 0);
 	CHECK(cfg.addr[0] == 0x80);
 	sfp_cfg_build(&cfg, a0, a2);
-	CHECK(sff_field_empty(a0 + 20, 16));
+	CHECK(k_match("ALCL", a0 + 20, 16));
 	CHECK(a0[12] == 10);
 
 	sfp_cfg_init(&cfg);
