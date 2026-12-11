@@ -108,6 +108,23 @@ var CSS_TEXT = [
 	'.gpon-stat small{font-size:10px;text-transform:uppercase;letter-spacing:0.06em;opacity:0.65;}',
 	'.gpon-stat span{font-size:18px;}',
 	'.gpon-sec-box>summary{font-size:15px;font-weight:600;}',
+	'.gpon-sgroups{display:grid;grid-template-columns:repeat(auto-fit,minmax(430px,1fr));gap:2px 26px;}',
+	'.gpon-srow{display:grid;grid-template-columns:minmax(158px,1.1fr) minmax(92px,auto) minmax(80px,1.2fr);align-items:center;gap:2px 12px;padding:6px 2px;border-bottom:1px solid rgba(128,128,128,0.18);}',
+	'.gpon-srow-lbl{display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;opacity:0.9;}',
+	'.gpon-srow-val{display:flex;align-items:baseline;gap:4px;justify-content:flex-end;white-space:nowrap;}',
+	'.gpon-srow .gpon-mt-num{font-size:19px;}',
+	'.gpon-srow-bar .gpon-gauge{margin:0;}',
+	'.gpon-srow .gpon-row-info{grid-column:1 / -1;margin:2px 0 4px 0;}',
+	'.gpon-sgroup .gpon-sens-h{margin:8px 0 2px 0;}',
+	'.gpon-static{border-radius:12px;overflow:hidden;box-shadow:0 1px 2px rgba(0,0,0,0.2);}',
+	'.gpon-static .gpon-row{display:grid;grid-template-columns:minmax(200px,0.7fr) minmax(0,2.3fr) auto;align-items:center;gap:2px 14px;border-left-width:4px;border-radius:0;box-shadow:none;padding:6px 12px;margin:0;border-bottom:1px solid rgba(128,128,128,0.18);}',
+	'.gpon-static .gpon-row:nth-child(even){background:rgba(128,128,128,0.11);}',
+	'.gpon-static .gpon-row-h{display:contents;}',
+	'.gpon-static .gpon-row-name{grid-column:1;grid-row:1;}',
+	'.gpon-static .gpon-row-tools{grid-column:3;grid-row:1;}',
+	'.gpon-static .gpon-row>*:not(.gpon-row-h):not(.gpon-row-info){grid-column:2;grid-row:1;}',
+	'.gpon-static .gpon-row-info{grid-column:1 / -1;grid-row:2;}',
+	'@media (max-width:760px){.gpon-sgroups{grid-template-columns:minmax(0,1fr);}.gpon-static .gpon-row{grid-template-columns:minmax(0,1fr) auto;}.gpon-static .gpon-row>*:not(.gpon-row-h):not(.gpon-row-info){grid-column:1 / -1;grid-row:2;}.gpon-static .gpon-row-info{grid-row:3;}}',
 	'@media (max-width:1300px){.gpon-hero-grid{grid-template-columns:repeat(2,minmax(0,1fr));}.gpon-mt-grid{grid-template-columns:repeat(3,minmax(0,1fr));}}',
 	'@media (max-width:760px){.gpon-mt-grid{grid-template-columns:repeat(2,minmax(0,1fr));}.gpon-hero-num{font-size:26px;}.gpon-addr-ip{font-size:24px;}.gpon-hero-addr{grid-column:span 2;}}',
 
@@ -333,7 +350,7 @@ function specRow(metric, value, statusKind, statusLabel, safeRange, desc) {
 		E('div', {}, [String(desc || '')])
 	]);
 	var acc = KIND_ACC[statusKind] || KIND_ACC.muted;
-	return E('div', {
+	var rowEl = E('div', {
 		'class': rowFilterClass(searchBlob).replace(/^tr /, 'gpon-row '),
 		'data-filter': searchBlob,
 		'style': 'border-left-color:' + acc + ';'
@@ -345,10 +362,24 @@ function specRow(metric, value, statusKind, statusLabel, safeRange, desc) {
 		valCell,
 		info
 	]);
+	rowEl._metric = String(metric);
+	return rowEl;
+}
+
+var STATIC_PREFIXES = ['SGMII Host Interface', 'ONU-ID, OLT', 'OMCI Control Plane', 'OMCI Policy', 'ONU Driver, Factory', 'PE Microcode Firmware', 'GPE Config', 'Stock 7.5.3', 'Provisioned VLANs', 'Extended VLAN', 'Assigned T-CONTs', 'FEC & GTC DS State', 'Equalisation Delay', 'BOSA dual-loop servo', 'SFP A0h'];
+
+function splitStatic(rows, store) {
+	return rows.filter(function(r) {
+		var m = r && r._metric ? r._metric : '';
+		for (var i = 0; i < STATIC_PREFIXES.length; i++) {
+			if (m.indexOf(STATIC_PREFIXES[i]) === 0) { store.push(r); return false; }
+		}
+		return true;
+	});
 }
 
 function makeDetailsSection(secId, anchorId, title, infoText, bodyNodes, wide) {
-	var isOpen = readOpenPref(secId, true);
+	var isOpen = readOpenPref(secId, secId !== 'sec6');
 	var attrs = {
 		'id': anchorId,
 		'class': 'cbi-section gpon-sec-box' + (wide ? ' gpon-sec-wide' : ''),
@@ -813,13 +844,13 @@ function buildView(d, sysInfo, board, prev, base, rates, callbacks) {
 	var GZ = HC;
 	function mt(label, valTxt, unit, kind, gaugeNode, rangeTxt, sub) {
 		var info = infoLines((rangeTxt ? rangeTxt : '') + (rangeTxt && sub ? ' | ' : '') + (sub ? sub : ''));
-		return E('div', { 'class': 'gpon-mt' }, [
-			E('div', { 'class': 'gpon-mt-lbl' }, [E('span', {}, [String(label)]), (rangeTxt || sub) ? infoIcon(info) : E('span', {}, [''])]),
-			E('div', { 'class': 'gpon-mt-val' }, [
+		return E('div', { 'class': 'gpon-srow' }, [
+			E('div', { 'class': 'gpon-srow-lbl' }, [E('span', {}, [String(label)]), (rangeTxt || sub) ? infoIcon(info) : E('span', {}, [''])]),
+			E('div', { 'class': 'gpon-srow-val' }, [
 				E('span', { 'class': 'gpon-mt-num', 'style': 'color:' + (HC[kind] || HC.muted) + ';' }, [String(valTxt)]),
 				unit ? E('span', { 'class': 'gpon-mt-unit' }, [String(unit)]) : E('span', {}, [''])
 			]),
-			gaugeNode === false ? E('span', {}, ['']) : (gaugeNode || E('div', { 'class': 'gpon-gauge', 'style': 'background:rgba(128,128,128,0.2);' }, [])),
+			E('div', { 'class': 'gpon-srow-bar' }, [gaugeNode === false || !gaugeNode ? E('span', {}, ['']) : gaugeNode]),
 			info
 		]);
 	}
@@ -875,13 +906,6 @@ function buildView(d, sysInfo, board, prev, base, rates, callbacks) {
 			gauge(sddm.vcc_v, 2.9, 3.7, [[3.0, GZ.crit], [3.13, GZ.warn], [3.47, GZ.safe], [3.6, GZ.warn], [3.7, GZ.crit]]), _('safe 3.13 .. 3.47 V'), ''));
 	}
 	thermTiles.push(optTiles[8]);
-	var servoTiles = [];
-	if (bhw && bhw.tia_gain_ref != null) {
-		servoTiles.push(mt(_('TIA gain'), bhw.tia_gain_ref + ' / ' + bhw.tia_gain_global, '', 'info', false, _('ref / global, sel 0..7'), ''));
-		servoTiles.push(mt(_('MPD select'), bhw.mpd_cal_ref + ' / ' + bhw.mpd_cal_global, '', 'info', false, _('ref / global'), ''));
-		servoTiles.push(mt(_('P0 Dref / Dcal'), nfix(bhw.p0_dref, 1) + ' / ' + nfix(bhw.p0_dcal, 1), '', 'info', false, _('dual-loop servo'), ''));
-		servoTiles.push(mt(_('P1 Dref / Dcal'), nfix(bhw.p1_dref, 1) + ' / ' + nfix(bhw.p1_dcal, 1), '', 'info', false, _('dual-loop servo'), ''));
-	}
 	var alarmChips = [
 		pillOk(_('PLL'), d.pll_lock_status == null ? null : !d.pll_lock_status, d.pll_lock_status == null ? null : (d.pll_lock_status ? 'LOCKED' : 'UNLOCKED')),
 		pillOk('LOS', d.loss_of_signal == null ? null : !!d.loss_of_signal, null),
@@ -903,22 +927,14 @@ function buildView(d, sysInfo, board, prev, base, rates, callbacks) {
 		alarmChips.push(pillOk(_('DDM warning'), sddm.warning_flags !== '0x0000', sddm.warning_flags));
 	}
 	var sensKids = [
-		E('div', { 'class': 'gpon-sens-h' }, [_('Signal & laser drive')]),
-		E('div', { 'class': 'gpon-mt-grid' }, optTiles.slice(0, 4)),
-		E('div', { 'class': 'gpon-sens-h' }, [_('Laser characteristics & receiver')]),
-		E('div', { 'class': 'gpon-mt-grid' }, optTiles.slice(4, 8)),
-		E('div', { 'class': 'gpon-sens-h' }, [_('Temperature, supply & video')]),
-		E('div', { 'class': 'gpon-mt-grid' }, thermTiles),
+		E('div', { 'class': 'gpon-sgroups' }, [
+			E('div', { 'class': 'gpon-sgroup' }, [E('div', { 'class': 'gpon-sens-h' }, [_('Signal & laser drive')])].concat(optTiles.slice(0, 4))),
+			E('div', { 'class': 'gpon-sgroup' }, [E('div', { 'class': 'gpon-sens-h' }, [_('Laser characteristics & receiver')])].concat(optTiles.slice(4, 8))),
+			E('div', { 'class': 'gpon-sgroup' }, [E('div', { 'class': 'gpon-sens-h' }, [_('Temperature, supply & video')])].concat(thermTiles))
+		]),
 		E('div', { 'class': 'gpon-sens-h' }, [_('Safety & alarms (green = OK)')]),
 		E('div', { 'class': 'gpon-chips' }, alarmChips)
-	];
-	if (servoTiles.length) {
-		sensKids.push(E('div', { 'class': 'gpon-sens-h' }, [_('BOSA dual-loop servo')]));
-		sensKids.push(E('div', { 'class': 'gpon-mt-grid' }, servoTiles));
-	}
-	if (a0 && a0.vendor_name)
-		sensKids.push(E('div', { 'class': 'gpon-mt-sub', 'style': 'margin-top:8px;' }, ['SFP A0h: ' + a0.vendor_name + ' / ' + (a0.vendor_partno || '-') + ' rev ' + (a0.vendor_rev || '-') + ' | SN ' + (a0.serial_no || '-') + ' | OUI ' + (a0.vendor_oui || '-') + ' | ' + (a0.datecode || '-')]));
-	nodes.push(E('div', { 'class': 'gpon-sens', 'id': 'sec-sensors' }, [E('div', { 'class': 'gpon-sens-title' }, [_('Sensors')])].concat(sensKids)));
+	];	nodes.push(E('div', { 'class': 'gpon-sens', 'id': 'sec-sensors' }, [E('div', { 'class': 'gpon-sens-title' }, [_('Sensors')])].concat(sensKids)));
 
 	var swdlActive = (om.swdl_policy === 'stage_ack' && om.swdl_remote);
 	nodes.push(E('div', { 'class': 'gpon-ov-bar' }, [
@@ -960,7 +976,8 @@ function buildView(d, sysInfo, board, prev, base, rates, callbacks) {
 			pill('sec-errors', _('2. Errors & GTC')),
 			pill('sec-sensors', _('3. Sensors & Optics')),
 			pill('sec-microcode', _('4. PE Microcode')),
-			pill('sec-dataplane', _('5. Bridge & GEMs'))
+			pill('sec-dataplane', _('5. Bridge & GEMs')),
+			pill('sec-static', _('6. Device info'))
 		]),
 		E('div', { 'style': 'display:flex;flex-wrap:wrap;gap:6px;align-items:center;' }, [
 			searchInput, expandBtn, collapseBtn, stockBtn
@@ -1126,6 +1143,7 @@ function buildView(d, sysInfo, board, prev, base, rates, callbacks) {
 
 	/* Responsive Section Grid (Bento 2-col on >=1600px, wide tables span full width) */
 	var secGridChildren = [];
+	var staticStore = [];
 
 	/* Section 1 (Highest Priority Details): Link, Speed, Interface IP, OpenWrt SW/HW, PON & OMCI */
 	var monText = !mon ? 'inactive' : (mon.health ? (String(mon.health).toUpperCase() + ' (polls: ' + (mon.polls || 0) + ', faults: ' + (Array.isArray(mon.faults) ? mon.faults.length : 0) + ')') : 'active');
@@ -1163,8 +1181,8 @@ function buildView(d, sysInfo, board, prev, base, rates, callbacks) {
 			(d.pe_version || '-') + ' | Cal: ' + (d.cal_timestamp || '-') + ' | Factory: ' + (d.factory_mtd || '-'),
 			d.cal_timestamp && d.factory_mtd ? 'safe' : 'warn', d.cal_timestamp ? 'CAL PRESENT' : 'MISSING', 'Factory cal + RO mtd6', 'Loaded mod_onu driver build, module optical calibration timestamp, and protected calibration partition.')
 	];
-	secGridChildren.push(section('sec1', 'sec-link-sw', _('1. Link, Speed, Interface IP, OpenWrt SW/HW & OMCI Control'),
-		_('Top-priority operational overview: 2.5G SGMII link & throughput, lct0 management IP, OpenWrt 25.12.6 software/hardware, PLOAM O5 status, and active SWDL/OMCI policy.'), topRows, true));
+	secGridChildren.push(section('sec1', 'sec-link-sw', _('1. Live Link, Traffic & OMCI Status'),
+		_('Live counters and states that change while the ONT runs. Fixed configuration and identity are in section 6 at the bottom.'), splitStatic(topRows, staticStore), true));
 
 	/* Section 2: Error Counter Matrix + GTC PHY Details */
 	var errHdr = E('tr', { 'class': 'tr table-titles' }, [
@@ -1194,6 +1212,7 @@ function buildView(d, sysInfo, board, prev, base, rates, callbacks) {
 			'dsstat_1=' + gr.dsstat_1 + ' | usstat=' + gr.usstat + ' | sfcnt=' + gr.sfcnt + ' | berrcnt=' + gr.berrcnt + ' | laser=' + gr.laser + ' | rst_rogue=' + gr.rst_rogue,
 			(gr.berrcnt === 0) ? 'safe' : 'warn', gr.berrcnt === 0 ? 'BER=0' : 'BER>0', 'berrcnt=0', 'Live Lantiq Falcon GTC DS/US status, superframe counter, bit error rate, laser & anti-rogue registers.'));
 	}
+	gtcSubRows = splitStatic(gtcSubRows, staticStore);
 	var errBody = [E('div', { 'class': 'gpon-rows' }, errRows)];
 	if (gtcSubRows.length) {
 		errBody.push(E('div', { 'class': 'gpon-sens-h' }, [_('GTC PHY details')]));
@@ -1273,6 +1292,7 @@ function buildView(d, sysInfo, board, prev, base, rates, callbacks) {
 			(dh && dh.nfc_fifo_lost === 0 && dh.optic_fifo_lost === 0) ? 'NO DROPS' : 'FIFO LOSS',
 			'lost=0, omci_drop=0', 'Kernel-to-userspace OMCI/Optic event queue health and BOSA interrupt counters.')
 	];
+	mcRows = splitStatic(mcRows, staticStore);
 	secGridChildren.push(section('sec4', 'sec-microcode', _('4. Falcon Microcode (PE v9.90.6.1), Hardware Tables & Driver Internals'),
 		_('Deep microcode & COP silicon telemetry extracted via reverse engineering: SCE PE firmware version, FSQM free buffer pool, GPEARB arbiter, Stock 7.5.3 LAN_PORT[3] bitfields, and kernel driver IRQs.'), mcRows, false));
 
@@ -1288,7 +1308,8 @@ function buildView(d, sysInfo, board, prev, base, rates, callbacks) {
 			Array.isArray(d.tconts) && d.tconts.length ? d.tconts.map(function(t) { return 'TCONT#' + t.idx + ' -> Alloc-ID ' + t.alloc_id + ' (EPN ' + t.epn + ')'; }).join(' | ') : _('None assigned'),
 			Array.isArray(d.tconts) && d.tconts.length ? 'safe' : 'warn', Array.isArray(d.tconts) ? (d.tconts.length + ' ACTIVE') : '0', '>= 1 T-CONT (Airtel 521)', 'Upstream DBA transmission containers bound to TMU egress ports.')
 	];
-	var dpBody = [E('div', { 'class': 'gpon-rows' }, dpRows)];
+	dpRows = splitStatic(dpRows, staticStore);
+	var dpBody = dpRows.length ? [E('div', { 'class': 'gpon-rows' }, dpRows)] : [];
 
 	if (Array.isArray(d.bridge_ports) && d.bridge_ports.length) {
 		var prevBp = {};
@@ -1356,6 +1377,18 @@ function buildView(d, sysInfo, board, prev, base, rates, callbacks) {
 		_('Shows every forwarding entity inside GPE: T-CONT DBA pipes, Bridge Ports (UNI/ANI forwarding & discard counters), and per-GEM encryption/traffic counters.'),
 		dpBody, true));
 
+	if (bhw && bhw.tia_gain_ref != null)
+		staticStore.push(specRow(_('BOSA dual-loop servo (TIA / MPD / P0 / P1)'),
+			'TIA gain ref/global ' + bhw.tia_gain_ref + '/' + bhw.tia_gain_global + ' | MPD select ref/global ' + bhw.mpd_cal_ref + '/' + bhw.mpd_cal_global + ' | P0 Dref/Dcal ' + nfix(bhw.p0_dref, 1) + '/' + nfix(bhw.p0_dcal, 1) + ' | P1 Dref/Dcal ' + nfix(bhw.p1_dref, 1) + '/' + nfix(bhw.p1_dcal, 1),
+			'info', 'LOCKED', 'TIA sel 0..7, P0/P1 Dcal calibrated', 'MPD photodiode dual-loop servo offsets and gain ratios from /proc/driver/optic/monitor.'));
+	if (a0 && a0.vendor_name)
+		staticStore.push(specRow(_('SFP A0h EEPROM Identity'),
+			a0.vendor_name + ' / ' + (a0.vendor_partno || '-') + ' rev ' + (a0.vendor_rev || '-') + ' | SN ' + (a0.serial_no || '-') + ' | OUI ' + (a0.vendor_oui || '-') + ' | DC ' + (a0.datecode || '-'),
+			'safe', a0.vendor_name, 'ALCL / G-010S-P', 'SFF-8472 page 0x50 identity advertised to the SFP host cage.'));
+	if (staticStore.length)
+		secGridChildren.push(makeDetailsSection('sec6', 'sec-static', _('6. Device, Firmware & Configuration (static)'),
+			_('Identity, versions and configuration that do not change while running: host interface, OLT/ONU identity, OMCI profile and policy, firmware and calibration, VLANs and T-CONTs, microcode and GPE settings.'),
+			[E('div', { 'class': 'gpon-static' }, staticStore)], true));
 	nodes.push(E('div', { 'class': 'gpon-sec-grid' }, secGridChildren));
 	rootWrap = E('div', { 'class': 'gpon-ov-wrap' + (readOpenPref('info_all', false) ? ' gpon-info-all' : '') }, nodes);
 	return rootWrap;
