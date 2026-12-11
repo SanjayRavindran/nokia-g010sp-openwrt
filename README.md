@@ -1,5 +1,8 @@
 # OpenWrt 25.12.6 for Nokia G-010S-P (Lantiq Falcon PEB98035)
 
+> [!IMPORTANT]
+> **Before flashing anything: read [`docs/FLASHING_GUIDE.md`](docs/FLASHING_GUIDE.md).** **A verified full 16 MiB backup, especially your stick's unique `goi_config` optical calibration, MAC and serials, is mandatory.** They exist only on your stick and cannot be regenerated. Installing this firmware replaces the stock bootloader, environment and both firmware banks.
+
 Clean, open-source userland and **Linux 6.12** kernel/driver support for the **Nokia / Alcatel-Lucent G-010S-P** GPON SFP ONT stick on **OpenWrt `v25.12.6`** (`lantiq/falcon`, board `nokia,g-010s-p`), replacing proprietary stock userland binaries (`omcid`, `drv_ifxos.ko`, `ocal`, `gpon_dti_agent`) with open-source components and unified 4-partition SPI NOR support (`15.50 MiB` `firmware` + `128 KiB` read-only `factory` calibration vault).
 
 ---
@@ -54,6 +57,7 @@ openwrt-nokia-g010sp/
 │   └── nokia_g010sp.diffconfig                # OpenWrt 25.12.6 seed diffconfig
 ├── docs/
 │   ├── HARDWARE.md                            # Silicon, GPIO/I2C/VPE1 pinmap & MMIO facts
+│   ├── FLASHING_GUIDE.md                      # Fool-proof backup + stock-to-OpenWrt flashing guide
 │   ├── BUILD_AND_FLASH.md                     # Clean build, local blob extraction & flash safety
 │   ├── GPON_OPERATIONS.md                     # Laser safety, VEIP/PPTP OMCI, 2.5G HSGMII & tools
 │   ├── ISP_SETUP_AND_VOIP.md                  # Dual-VLAN PPPoE + IMS VoIP router recipes & capture guide
