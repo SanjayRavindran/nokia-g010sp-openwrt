@@ -16,6 +16,15 @@ const ID_FIELDS = [
 	'sw_valid0', 'sw_valid1', 'mac_host', 'mac_lct'
 ];
 
+let _memo = {};
+function memo(key, fn, ttl) {
+	let n = time(), e = _memo[key];
+	if (e && n - e.t < (ttl ?? 30)) return e.v;
+	let v = fn();
+	_memo[key] = { t: n, v: v };
+	return v;
+}
+
 function command(cmd) {
 	let p = popen(cmd + ' 2>/dev/null', 'r');
 	if (!p) return '';
@@ -191,11 +200,17 @@ function read_int_file(path) {
 }
 
 function read_host_overview() {
-	let uci = cursor();
-	let gw = uci.get('network', 'lan', 'gateway');
-	let dns = uci.get('network', 'lan', 'dns');
-	let dhcp_ign = uci.get('dhcp', 'lan', 'ignore');
-	uci.unload();
+	let cfg = memo('hostcfg', function() {
+		let uci = cursor();
+		let c = {
+			gw: uci.get('network', 'lan', 'gateway'),
+			dns: uci.get('network', 'lan', 'dns'),
+			ign: uci.get('dhcp', 'lan', 'ignore')
+		};
+		uci.unload();
+		return c;
+	});
+	let gw = cfg.gw, dns = cfg.dns, dhcp_ign = cfg.ign;
 
 	let lan_gw = (type(gw) == 'string' && gw != '') ? gw : null;
 	let lan_dns = null;
@@ -238,25 +253,32 @@ const SYS_INFO = read_sys_info();
 const methods = {
 	status: { call: function() {
 		let r = json(command('gpon-status --json')) ?? { error: 'gpon-status unavailable' };
-		let mtd = readfile(ROOT + '/proc/mtd') || '';
-		for (let l in split(mtd, '\n')) {
-			if (index(l, '"factory"') >= 0) { r.factory_mtd = trim(l); break; }
-		}
+		r.factory_mtd = memo('mtd', function() {
+			let mtd = readfile(ROOT + '/proc/mtd') || '';
+			for (let l in split(mtd, '\n'))
+				if (index(l, '"factory"') >= 0) return trim(l);
+			return null;
+		}, 300);
 		r.system_info = SYS_INFO;
 		r.host_overview = read_host_overview();
-		r.cal_timestamp = read_cal_timestamp();
+		r.cal_timestamp = memo('cal', read_cal_timestamp);
 		let car = trim(readfile(ROOT + '/sys/class/net/lct0/carrier') || '');
 		r.sgmii_carrier = car == '1' ? true : (car == '0' ? false : null);
-		let mac = trim(readfile(ROOT + '/sys/class/net/lct0/address') || '');
-		r.lct0_mac = mac != '' ? mac : null;
-		r.lct0_ip = read_lct0_ip();
-		r.pe_version = read_pe_version();
+		r.lct0_mac = memo('mac', function() {
+			let mac = trim(readfile(ROOT + '/sys/class/net/lct0/address') || '');
+			return mac != '' ? mac : null;
+		});
+		r.lct0_ip = memo('ip', read_lct0_ip);
+		r.pe_version = memo('pev', read_pe_version, 300);
 		r.omcid = read_omcid_status();
 		if (type(r.omcid) == 'object') {
-			let uci = cursor();
-			let prof = uci.get('omcid', 'main', 'mib_profile');
-			let srem = uci.get('omcid', 'main', 'swdl_remote');
-			uci.unload();
+			let oc = memo('omcfg', function() {
+				let uci = cursor();
+				let o = { prof: uci.get('omcid', 'main', 'mib_profile'), srem: uci.get('omcid', 'main', 'swdl_remote') };
+				uci.unload();
+				return o;
+			});
+			let prof = oc.prof, srem = oc.srem;
 			r.omcid.mib_profile = (type(prof) == 'string' && prof != '') ? prof : 'veip';
 			if ((type(r.omcid.swdl_remote) != 'string' || r.omcid.swdl_remote == '') &&
 			    type(srem) == 'string' && srem != '')
@@ -265,7 +287,7 @@ const methods = {
 		r.monit = read_json_opt('/var/run/gpon-monit/status.json');
 		r.igmp = read_json_opt('/var/run/gpon-igmp/status.json');
 		r.synce_proc = trim(readfile(ROOT + '/proc/driver/onu/synce') || '') || null;
-		r.sfp_a0 = read_sfp_a0();
+		r.sfp_a0 = memo('a0', read_sfp_a0, 120);
 		r.sfp_ddm = read_sfp_a2();
 		return r;
 	} },
