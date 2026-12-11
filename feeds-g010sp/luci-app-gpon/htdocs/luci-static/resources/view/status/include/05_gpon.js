@@ -55,6 +55,42 @@ var CSS_TEXT = [
 	'.gpon-mini-bar>i{display:block;height:100%;border-radius:2px;}',
 	'.gpon-stock-hidden{display:none !important;}',
 	'.gpon-kpi-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:6px 0 10px 0;}',
+	'.gpon-hero{margin:0 0 12px 0;}',
+	'.gpon-hero-verdict{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;padding:10px 14px;border-radius:8px;color:#fff;font-weight:700;font-size:15px;margin-bottom:8px;}',
+	'.gpon-hero-verdict small{font-weight:500;font-size:12px;opacity:0.95;}',
+	'.gpon-hero-grid{display:grid;grid-template-columns:minmax(0,1.5fr) repeat(4,minmax(0,1fr));gap:8px;}',
+	'.gpon-hero-tile{border:1px solid rgba(128,128,128,0.28);border-radius:8px;padding:10px 12px;background:rgba(128,128,128,0.05);min-width:0;display:flex;flex-direction:column;gap:6px;}',
+	'.gpon-hero-addr{border-width:2px;border-color:rgba(46,158,79,0.55);background:rgba(46,158,79,0.07);}',
+	'.gpon-addr-ip{font-size:28px;font-weight:800;letter-spacing:-0.01em;line-height:1.1;word-break:break-all;}',
+	'.gpon-addr-row{display:flex;flex-wrap:wrap;gap:5px;}',
+	'.gpon-chip{display:inline-block;padding:2px 9px;border-radius:11px;color:#fff;font-size:11px;font-weight:700;white-space:nowrap;}',
+	'.gpon-hero-lbl{font-size:10.5px;text-transform:uppercase;letter-spacing:0.07em;opacity:0.7;font-weight:700;}',
+	'.gpon-hero-big{display:flex;align-items:baseline;gap:5px;line-height:1.05;}',
+	'.gpon-hero-num{font-size:30px;font-weight:800;letter-spacing:-0.01em;}',
+	'.gpon-hero-unit{font-size:13px;font-weight:600;opacity:0.65;}',
+	'.gpon-hero-detail{display:none;font-size:11.5px;opacity:0.82;line-height:1.35;word-break:break-word;}',
+	'.gpon-hero-show .gpon-hero-detail{display:block;}',
+	'.gpon-gauge{position:relative;height:10px;border-radius:5px;margin:4px 0 2px 0;}',
+	'.gpon-gauge-mark{position:absolute;top:-4px;width:4px;height:18px;margin-left:-2px;border-radius:2px;background:#fff;border:2px solid #222;box-sizing:border-box;}',
+	'.gpon-fbar{position:relative;height:16px;border-radius:4px;background:rgba(90,100,115,0.45);overflow:hidden;margin-bottom:3px;}',
+	'.gpon-fbar>i{display:block;height:100%;border-radius:4px;}',
+	'.gpon-fbar>span{position:absolute;left:6px;top:0;line-height:15px;font-size:10.5px;font-weight:700;color:#fff;text-shadow:0 0 2px #000,0 0 3px #000,0 0 4px #000;white-space:nowrap;}',
+	'.gpon-segs{display:flex;gap:3px;margin:4px 0 2px 0;}',
+	'.gpon-seg{display:block;flex:1;height:10px;border-radius:3px;}',
+	'.gpon-sens{border:1px solid rgba(128,128,128,0.28);border-radius:8px;padding:10px 12px 12px 12px;margin:0 0 12px 0;background:rgba(128,128,128,0.03);}',
+	'.gpon-sens-title{font-size:15px;font-weight:800;margin-bottom:2px;}',
+	'.gpon-sens-h{font-size:11px;text-transform:uppercase;letter-spacing:0.07em;opacity:0.7;font-weight:700;margin:10px 0 6px 0;}',
+	'.gpon-mt-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;}',
+	'.gpon-mt{border:1px solid rgba(128,128,128,0.24);border-radius:7px;padding:8px 10px;background:rgba(128,128,128,0.04);min-width:0;}',
+	'.gpon-mt-lbl{font-size:11px;font-weight:700;opacity:0.78;}',
+	'.gpon-mt-val{display:flex;align-items:baseline;gap:4px;line-height:1.1;margin-top:2px;}',
+	'.gpon-mt-num{font-size:24px;font-weight:800;}',
+	'.gpon-mt-unit{font-size:12px;font-weight:600;opacity:0.65;}',
+	'.gpon-mt-rng{font-size:10.5px;opacity:0.7;}',
+	'.gpon-mt-sub{font-size:11px;opacity:0.82;}',
+	'.gpon-chips{display:flex;flex-wrap:wrap;gap:6px;}',
+	'@media (max-width:1300px){.gpon-hero-grid{grid-template-columns:repeat(2,minmax(0,1fr));}.gpon-mt-grid{grid-template-columns:repeat(3,minmax(0,1fr));}}',
+	'@media (max-width:760px){.gpon-mt-grid{grid-template-columns:repeat(2,minmax(0,1fr));}.gpon-hero-num{font-size:24px;}.gpon-addr-ip{font-size:22px;}}',
 	'.gpon-kpi-card{border:1px solid rgba(128,128,128,0.28);border-radius:7px;padding:8px 10px;background:rgba(128,128,128,0.05);min-width:0;display:flex;flex-direction:column;gap:3px;}',
 	'.gpon-sec-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;}',
 	'.gpon-sec-box{margin:0;border:1px solid rgba(128,128,128,0.24);border-radius:7px;padding:6px 9px;background:rgba(128,128,128,0.02);min-width:0;}',
@@ -199,8 +235,28 @@ function infoBox(text) {
 	}, [String(text)]);
 }
 
+var STATUS_COL = { safe: '#2e9e4f', ok: '#2e9e4f', warn: '#e0a100', crit: '#d9453d' };
+
+function colorNums(text, kind) {
+	var col = STATUS_COL[kind];
+	if (!col) return [String(text)];
+	var parts = String(text).split(/(-?\d+(?:\.\d+)?)/);
+	var out = [];
+	for (var i = 0; i < parts.length; i++) {
+		if (parts[i] === '') continue;
+		if (i % 2 === 1) out.push(E('span', { 'style': 'color:' + col + ';font-weight:700;' }, [parts[i]]));
+		else out.push(parts[i]);
+	}
+	return out;
+}
+
+function numSpan(text, kind) {
+	var col = STATUS_COL[kind];
+	return E('span', { 'style': (col ? 'color:' + col + ';' : '') + 'font-weight:700;' }, [String(text)]);
+}
+
 function valWithStatus(valNode, statusKind, statusLabel) {
-	var children = [isDomNode(valNode) ? valNode : String(valNode)];
+	var children = isDomNode(valNode) ? [valNode] : colorNums(String(valNode), statusKind);
 	if (statusLabel) {
 		children.push(' ');
 		children.push(badge(statusLabel, statusKind));
@@ -415,9 +471,9 @@ function errRow(name, fn, cur, prev, base, warnDelta, critDelta, safeStr, desc) 
 		kind: kind,
 		tr: E('tr', { 'class': rowFilterClass(searchBlob), 'data-filter': searchBlob }, [
 			E('td', { 'class': 'td left', 'style': 'font-weight:600;' }, [String(name)]),
-			E('td', { 'class': 'td left' }, [String(cv == null ? '-' : ('+' + dPoll))]),
-			E('td', { 'class': 'td left' }, [String(dBase == null ? '-' : String(dBase))]),
-			E('td', { 'class': 'td left' }, [String(cv == null ? '-' : String(cv))]),
+			E('td', { 'class': 'td left' }, [numSpan(cv == null ? '-' : ('+' + dPoll), dPoll > 0 ? kind : 'safe')]),
+			E('td', { 'class': 'td left' }, [numSpan(dBase == null ? '-' : String(dBase), dBase > 0 ? (kind === 'safe' ? 'warn' : kind) : 'safe')]),
+			E('td', { 'class': 'td left' }, [numSpan(cv == null ? '-' : String(cv), dPoll > 0 ? kind : (cv > 0 ? 'info' : 'safe'))]),
 			E('td', { 'class': 'td left', 'style': 'font-size:12px;' }, [String(safeStr)]),
 			E('td', { 'class': 'td left' }, [badge(st, kind)]),
 			E('td', { 'class': 'td left', 'style': 'font-size:12px;opacity:0.86;' }, [String(desc)])
@@ -565,24 +621,233 @@ function buildView(d, sysInfo, board, prev, base, rates, callbacks) {
 		});
 	}
 
+	/* ===== TOP: status, address, link, throughput, errors, system (each fact shown once) ===== */
+	var HC = { safe: '#2e9e4f', ok: '#2e9e4f', warn: '#e0a100', crit: '#d9453d', info: '#2f7fd1', muted: '#7b8794', ds: '#2f7fd1', us: '#8e5bd0' };
+	function nfix(v, n) { return v == null || isNaN(v) ? '-' : Number(v).toFixed(n); }
+	function gauge(val, min, max, zones) {
+		var stops = [], prev = min;
+		zones.forEach(function(z) {
+			var a = Math.max(0, Math.min(100, ((prev - min) / (max - min)) * 100));
+			var b = Math.max(0, Math.min(100, ((z[0] - min) / (max - min)) * 100));
+			stops.push(z[1] + ' ' + a.toFixed(1) + '%', z[1] + ' ' + b.toFixed(1) + '%');
+			prev = z[0];
+		});
+		var pct = val == null ? null : Math.max(0, Math.min(100, ((val - min) / (max - min)) * 100));
+		return E('div', { 'class': 'gpon-gauge', 'style': 'background:linear-gradient(to right,' + stops.join(',') + ');' },
+			pct == null ? [] : [E('i', { 'class': 'gpon-gauge-mark', 'style': 'left:' + pct.toFixed(1) + '%;' }, [''])]);
+	}
+	function fbar(pct, colour, text) {
+		var w = pct == null ? 0 : Math.max(0, Math.min(100, Math.round(pct)));
+		return E('div', { 'class': 'gpon-fbar' }, [
+			E('i', { 'style': 'width:' + w + '%;background:' + colour + ';' }, ['']),
+			E('span', {}, [String(text)])
+		]);
+	}
+	function heroTile(label, num, unit, kind, barNode, detail, extraCls) {
+		var det = String(detail || '');
+		return E('div', { 'class': 'gpon-hero-tile' + (extraCls ? ' ' + extraCls : ''), 'title': det }, [
+			E('div', { 'class': 'gpon-hero-lbl' }, [String(label)]),
+			E('div', { 'class': 'gpon-hero-big' }, [
+				E('span', { 'class': 'gpon-hero-num', 'style': 'color:' + (HC[kind] || HC.muted) + ';' }, [String(num)]),
+				unit ? E('span', { 'class': 'gpon-hero-unit' }, [String(unit)]) : E('span', {}, [''])
+			]),
+			barNode,
+			E('div', { 'class': 'gpon-hero-detail' }, [det])
+		]);
+	}
+	function chip(text, kind) {
+		return E('span', { 'class': 'gpon-chip', 'style': 'background:' + (HC[kind] || HC.muted) + ';' }, [String(text)]);
+	}
+	var hLink = lan && lan.link ? lan.link : null;
+	var hLinkUp = d.sgmii_carrier === true || (hLink && hLink !== 'Down' && hLink !== 'Off');
+	var hLinkMbps = hLink ? parseInt(hLink, 10) : null;
+	var hCap = (hLinkMbps && hLinkMbps > 0) ? hLinkMbps * 1e6 / 8 : 312500000;
+	var hDsB = rates.valid ? rates.lan_tx_bps : null, hUsB = rates.valid ? rates.lan_rx_bps : null;
+	function ratePct(b) { return b == null ? 0 : Math.max(b > 0 ? 2 : 0, Math.sqrt(b / hCap) * 100); }
+	var hBoot = function(fn) { var v = getErr(d, fn); return v == null ? '-' : String(v); };
+	var hErrKind = lossPoll > 0 ? 'crit' : ((bipPoll >= 5 || lossBase > 0) ? 'warn' : 'safe');
+	var hErrNum = lossPoll > 0 ? ('+' + lossPoll) : (lossBase > 0 ? ('+' + lossBase) : '0');
+	var hRam = (sys && sys.mem_total_kb) ? Math.round(((sys.mem_total_kb - (sys.mem_avail_kb || sys.mem_free_kb || 0)) * 100) / sys.mem_total_kb) : null;
+	var hRoot = sysInfo.root || null;
+	var hRootPct = (hRoot && hRoot.total) ? Math.round((hRoot.used * 100) / hRoot.total) : null;
+	var hUp = sysInfo.uptime != null ? sysInfo.uptime : (sys ? sys.uptime_s : null);
+	var hLoad = sys && sys.load1 != null ? sys.load1 : null;
+	var hSysKind = ((hRam != null && hRam >= 90) || (hLoad != null && hLoad >= 2)) ? 'warn' : 'safe';
+	var hUpTxt = hUp != null ? fmtDuration(hUp).replace(/ \d+m \d+s$/, '') : '-';
+	var hVerdict = overallKind === 'safe' ?
+		_('ONLINE: registered on OLT, laser safe, no new errors') :
+		(overallKind === 'crit' ? _('ATTENTION: link or laser problem') : _('CHECK: online, but something needs a look'));
+	var ploamN = d.ploam && /^O[0-9]$/.test(d.ploam) ? parseInt(d.ploam.charAt(1), 10) : 0;
+	var segs = [];
+	for (var si2 = 1; si2 <= 5; si2++)
+		segs.push(E('i', { 'class': 'gpon-seg', 'style': 'background:' + (si2 <= ploamN ? (ploamN === 5 ? HC.safe : HC.info) : 'rgba(128,128,128,0.25)') + ';' }, ['']));
+	var vlanChips = (Array.isArray(d.vlans) ? d.vlans : []).map(function(v, i) { return chip('VLAN ' + v, i === 0 ? 'info' : 'us'); });
+	var addrUp = !!(d.lct0_ip && d.sgmii_carrier && d.lct0 && d.lct0.operstate === 'up');
+	var addrKids = [
+		E('div', { 'class': 'gpon-hero-lbl' }, [_('WAN / management address (lct0)')]),
+		E('div', { 'class': 'gpon-addr-ip', 'style': 'color:' + (addrUp ? HC.safe : HC.crit) + ';' }, [d.lct0_ip || _('no address')]),
+		E('div', { 'class': 'gpon-addr-row' }, [chip(addrUp ? 'UP' : 'DOWN', addrUp ? 'safe' : 'crit')].concat(vlanChips)),
+		E('div', { 'class': 'gpon-hero-detail' }, ['MAC ' + (d.lct0_mac || '-') + (ho.lan_gw ? ' | GW ' + ho.lan_gw : '') + (ho.lan_dns ? ' | DNS ' + ho.lan_dns : '') + ' | T-CONT ' + (Array.isArray(d.tconts) && d.tconts.length ? d.tconts.map(function(t) { return t.alloc_id; }).join(',') : '-') + ' | GEMs ' + (Array.isArray(d.gems) ? d.gems.length : 0)])
+	];
+
+	var heroRoot = null;
+	var detBtn = E('button', { 'class': 'cbi-button', 'style': 'margin-left:8px;' }, [_('Details')]);
+	if (typeof detBtn.addEventListener === 'function') {
+		detBtn.addEventListener('click', function() {
+			var on = heroRoot.classList.toggle('gpon-hero-show');
+			writeOpenPref('hero_detail', !!on);
+		});
+	}
+	var heroKids = [
+		E('div', { 'class': 'gpon-hero-verdict', 'style': 'background:' + (HC[overallKind] || HC.muted) + ';' }, [
+			E('span', {}, [hVerdict]),
+			E('span', {}, [E('small', {}, [(si.model || board.model || 'Nokia G-010S-P') + ' | ' + (si.release || 'OpenWrt') + ' | PE v' + (d.pe_fw_version || '?')]), detBtn])
+		]),
+		E('div', { 'class': 'gpon-hero-grid' }, [
+			E('div', { 'class': 'gpon-hero-tile gpon-hero-addr', 'title': 'lct0' }, addrKids),
+			heroTile(_('PON link'), d.ploam === 'O5' ? _('ONLINE') : (d.ploam || 'O?'), '', ploamKind(d.ploam) === 'ok' ? 'safe' : ploamKind(d.ploam),
+				E('div', { 'class': 'gpon-segs' }, segs),
+				(PLOAM[d.ploam] || '') + ' | ONU-ID ' + (d.onu_id != null ? d.onu_id : '-') + ' | ' + (g && g.last_change_s != null ? (_('stable ') + fmtDuration(g.last_change_s)) : _('booting')) + ' | OLT ' + (om.olt_vendor || '-')),
+			heroTile(_('Host link'), hLinkMbps ? (hLinkMbps >= 1000 ? (hLinkMbps / 1000).toString() : hLinkMbps.toString()) : (hLinkUp ? _('Up') : _('Down')), hLinkMbps ? (hLinkMbps >= 1000 ? 'Gbps' : 'Mbps') : '', hLinkUp ? 'safe' : 'crit',
+				E('div', {}, [fbar(ratePct(hDsB), HC.ds, '\u25bc ' + (hDsB != null ? fmtRateBps(hDsB) : '-')), fbar(ratePct(hUsB), HC.us, '\u25b2 ' + (hUsB != null ? fmtRateBps(hUsB) : '-'))]),
+				(lan && lan.mode ? lan.mode : 'SGMII') + ' | ' + (lan && lan.duplex ? lan.duplex : '') + ' | MTU ' + (hw && hw.max_frame_size != null ? hw.max_frame_size : '-') + ' | bars use sqrt scale of link capacity'),
+			heroTile(_('New errors'), hErrNum, '', hErrKind,
+				E('div', { 'class': 'gpon-gauge', 'style': 'background:' + HC[hErrKind] + ';' }, []),
+				'Since last baseline reset. Since boot (history): BIP ' + hBoot(function(x) { return x.gtc ? x.gtc.bip_errors : null; }) + ' | HEC corr/uncorr ' + hBoot(function(x) { return x.gtc ? x.gtc.hec_corr : null; }) + '/' + hBoot(function(x) { return x.gtc ? x.gtc.hec_uncorr : null; }) + ' | GEM drops ' + hBoot(function(x) { return x.gtc ? x.gtc.rx_gem_dropped : null; })),
+			heroTile(_('Uptime'), hUpTxt, '', hSysKind,
+				E('div', {}, [
+					fbar(hRam, hRam != null && hRam >= 90 ? HC.crit : (hRam != null && hRam >= 80 ? HC.warn : HC.ds), 'RAM ' + (hRam != null ? hRam + '%' : '-')),
+					fbar(hRootPct, hRootPct != null && hRootPct >= 90 ? HC.crit : HC.us, 'FLASH ' + (hRootPct != null ? hRootPct + '%' : '-')),
+					fbar(hLoad != null ? Math.min(100, hLoad * 50) : null, hLoad != null && hLoad >= 2 ? HC.crit : HC.safe, 'LOAD ' + (hLoad != null ? hLoad.toFixed(2) : '-'))
+				]),
+				'Host SoC memory, jffs2 overlay and CPU load.')
+		])
+	];
+	heroRoot = E('div', { 'class': 'gpon-hero' + (readOpenPref('hero_detail', false) ? ' gpon-hero-show' : '') }, heroKids);
+	nodes.push(heroRoot);
+
+	/* ===== SENSORS: every analog value as a status-coloured number + zone gauge ===== */
+	var GZ = HC;
+	function mt(label, valTxt, unit, kind, gaugeNode, rangeTxt, sub) {
+		return E('div', { 'class': 'gpon-mt' }, [
+			E('div', { 'class': 'gpon-mt-lbl' }, [String(label)]),
+			E('div', { 'class': 'gpon-mt-val' }, [
+				E('span', { 'class': 'gpon-mt-num', 'style': 'color:' + (HC[kind] || HC.muted) + ';' }, [String(valTxt)]),
+				unit ? E('span', { 'class': 'gpon-mt-unit' }, [String(unit)]) : E('span', {}, [''])
+			]),
+			gaugeNode === false ? E('span', {}, ['']) : (gaugeNode || E('div', { 'class': 'gpon-gauge', 'style': 'background:rgba(128,128,128,0.2);' }, [])),
+			E('div', { 'class': 'gpon-mt-rng' }, [String(rangeTxt || '')]),
+			sub ? E('div', { 'class': 'gpon-mt-sub' }, [String(sub)]) : E('span', {}, [''])
+		]);
+	}
+	function pillOk(label, bad, text) {
+		return E('span', { 'class': 'gpon-chip', 'style': 'background:' + (bad == null ? HC.muted : (bad ? HC.crit : HC.safe)) + ';' }, [label + ': ' + (text || (bad == null ? '-' : (bad ? 'ALARM' : 'OK')))]);
+	}
+	var sRx = dbmNum(d.rx_mw), sTx = dbmNum(d.tx_mw);
+	var sRxK = sRx == null ? 'muted' : rangeKind(sRx, -26.0, -8.0, -28.0, -7.0);
+	var sTxK = sTx == null ? 'muted' : rangeKind(sTx, 0.5, 5.0, -1.0, 6.0);
+	var sDieK = d.temp_alarm_red ? 'crit' : ((d.temp_alarm_yellow || (d.die_temp_c != null && d.die_temp_c >= 80)) ? 'warn' : (d.die_temp_c == null ? 'muted' : 'safe'));
+	var sBosaK = d.bosa_temp_c == null ? 'muted' : (d.bosa_temp_c >= 95 ? 'crit' : (d.bosa_temp_c >= 85 ? 'warn' : 'safe'));
+	var sBiasK = d.bias_ma == null ? 'muted' : rangeKind(d.bias_ma, 1.0, 60.0, 0.0, 80.0);
+	var sModK = d.mod_lut_ma == null ? 'muted' : rangeKind(d.mod_lut_ma, 5.0, 80.0, 1.0, 100.0);
+	var sVapdK = d.vapd_v == null ? 'muted' : rangeKind(d.vapd_v, 15.0, 75.0, 10.0, 80.0);
+	var sIthK = (bhw && bhw.ith_ma != null) ? rangeKind(bhw.ith_ma, 3.0, 25.0, 1.0, 35.0) : 'muted';
+	var sSeK = (bhw && bhw.se_uw_ma != null) ? rangeKind(bhw.se_uw_ma, 20.0, 250.0, 10.0, 300.0) : 'muted';
+	var optTiles = [
+		mt(_('RX power (1490 nm)'), sRx == null ? '-' : sRx.toFixed(2), 'dBm', sRxK,
+			gauge(sRx, -32, -4, [[-28, GZ.crit], [-26, GZ.warn], [-8, GZ.safe], [-7, GZ.warn], [-4, GZ.crit]]),
+			_('safe -26 .. -8 dBm'), nfix(d.rx_mw, 4) + ' mW'),
+		mt(_('TX power (1310 nm)'), sTx == null ? '-' : ((sTx >= 0 ? '+' : '') + sTx.toFixed(2)), 'dBm', sTxK,
+			gauge(sTx, -3, 8, [[-1, GZ.crit], [0.5, GZ.warn], [5, GZ.safe], [6, GZ.warn], [8, GZ.crit]]),
+			_('safe +0.5 .. +5 dBm'), nfix(d.tx_mw, 4) + ' mW'),
+		mt(_('Laser bias'), nfix(d.bias_ma, 2), 'mA', sBiasK,
+			gauge(d.bias_ma, 0, 100, [[1, GZ.crit], [2, GZ.warn], [60, GZ.safe], [80, GZ.warn], [100, GZ.crit]]),
+			_('safe 2 .. 60 mA'), 'LUT ' + nfix(d.bias_lut_ma, 2) + ' mA'),
+		mt(_('Laser modulation (LUT)'), nfix(d.mod_lut_ma, 2), 'mA', sModK,
+			gauge(d.mod_lut_ma, 0, 100, [[1, GZ.crit], [5, GZ.warn], [80, GZ.safe], [100, GZ.warn]]),
+			_('safe 5 .. 80 mA'), ''),
+		mt(_('Laser threshold Ith'), bhw ? nfix(bhw.ith_ma, 2) : '-', 'mA', sIthK,
+			gauge(bhw ? bhw.ith_ma : null, 0, 40, [[1, GZ.crit], [3, GZ.warn], [25, GZ.safe], [35, GZ.warn], [40, GZ.crit]]),
+			_('safe 3 .. 25 mA'), ''),
+		mt(_('Slope efficiency SE'), bhw ? nfix(bhw.se_uw_ma, 1) : '-', '\u00b5W/mA', sSeK,
+			gauge(bhw ? bhw.se_uw_ma : null, 0, 320, [[10, GZ.crit], [20, GZ.warn], [250, GZ.safe], [300, GZ.warn], [320, GZ.crit]]),
+			_('safe 20 .. 250'), ''),
+		mt(_('APD bias voltage'), nfix(d.vapd_v, 2), 'V', sVapdK,
+			gauge(d.vapd_v, 0, 90, [[10, GZ.crit], [15, GZ.warn], [75, GZ.safe], [80, GZ.warn], [90, GZ.crit]]),
+			_('safe 15 .. 75 V'), 'target ' + nfix(d.vapd_target_v, 2) + ' V | ' + (d.vapd_en ? 'enabled' : 'disabled') + ' | sat ' + (d.vapd_sat != null ? d.vapd_sat : '-') + '/250'),
+		mt(_('1490 nm RSSI'), nfix(d.rssi1490_mv, 1), 'mV', d.rssi1490_mv == null ? 'muted' : 'info',
+			gauge(d.rssi1490_mv, 0, 1200, [[1200, GZ.info]]), _('ADC 0 .. 1200 mV'), nfix(d.rssi1490_ua, 1) + ' \u00b5A'),
+		mt(_('1550 nm video'), nfix(d.rssi1550_mv, 1), 'mV', d.rssi1550_mv == null ? 'muted' : 'info',
+			gauge(d.rssi1550_mv, 0, 1200, [[1200, GZ.info]]), _('ADC 0 .. 1200 mV'), 'RF ' + nfix(d.rf1550_mv, 1) + ' mV')
+	];
+	var thermTiles = [
+		mt(_('SoC die temperature'), nfix(d.die_temp_c, 1), '\u00b0C', sDieK,
+			gauge(d.die_temp_c, 20, 100, [[70, GZ.safe], [80, GZ.warn], [100, GZ.crit]]), _('warn 80 \u00b0C'), ''),
+		mt(_('BOSA laser temperature'), nfix(d.bosa_temp_c, 1), '\u00b0C', sBosaK,
+			gauge(d.bosa_temp_c, 20, 100, [[85, GZ.safe], [95, GZ.warn], [100, GZ.crit]]), _('warn 85, crit 95 \u00b0C'), '')
+	];
+	if (sddm) {
+		var vccK = (sddm.vcc_v >= 3.13 && sddm.vcc_v <= 3.47) ? 'safe' : 'warn';
+		thermTiles.push(mt(_('SFP supply Vcc (host view)'), nfix(sddm.vcc_v, 3), 'V', vccK,
+			gauge(sddm.vcc_v, 2.9, 3.7, [[3.0, GZ.crit], [3.13, GZ.warn], [3.47, GZ.safe], [3.6, GZ.warn], [3.7, GZ.crit]]), _('safe 3.13 .. 3.47 V'), ''));
+	}
+	var servoTiles = [];
+	if (bhw && bhw.tia_gain_ref != null) {
+		servoTiles.push(mt(_('TIA gain'), bhw.tia_gain_ref + ' / ' + bhw.tia_gain_global, '', 'info', false, _('ref / global, sel 0..7'), ''));
+		servoTiles.push(mt(_('MPD select'), bhw.mpd_cal_ref + ' / ' + bhw.mpd_cal_global, '', 'info', false, _('ref / global'), ''));
+		servoTiles.push(mt(_('P0 Dref / Dcal'), nfix(bhw.p0_dref, 1) + ' / ' + nfix(bhw.p0_dcal, 1), '', 'info', false, _('dual-loop servo'), ''));
+		servoTiles.push(mt(_('P1 Dref / Dcal'), nfix(bhw.p1_dref, 1) + ' / ' + nfix(bhw.p1_dcal, 1), '', 'info', false, _('dual-loop servo'), ''));
+	}
+	var alarmChips = [
+		pillOk(_('PLL'), d.pll_lock_status == null ? null : !d.pll_lock_status, d.pll_lock_status == null ? null : (d.pll_lock_status ? 'LOCKED' : 'UNLOCKED')),
+		pillOk('LOS', d.loss_of_signal == null ? null : !!d.loss_of_signal, null),
+		pillOk('LOL', d.loss_of_lock == null ? null : !!d.loss_of_lock, null),
+		pillOk(_('Thermal yellow'), d.temp_alarm_yellow == null ? null : !!d.temp_alarm_yellow, null),
+		pillOk(_('Thermal red'), d.temp_alarm_red == null ? null : !!d.temp_alarm_red, null),
+		pillOk(_('RX overload'), bhw && bhw.rx_overload != null ? !!bhw.rx_overload : null, null),
+		pillOk(_('Bias overload'), bhw && bhw.bias_overload != null ? !!bhw.bias_overload : null, null),
+		pillOk(_('Mod overload'), bhw && bhw.mod_overload != null ? !!bhw.mod_overload : null, null),
+		pillOk(_('Laser overload'), bhw && bhw.laser_overload != null ? !!bhw.laser_overload : null, null),
+		pillOk(_('Rogue ONU'), bhw && bhw.rogue_p0 != null ? !!(bhw.rogue_p0 || bhw.rogue_p1) : null, null),
+		pillOk(_('TX lockout'), d.tx_lockout == null ? null : !!d.tx_lockout, d.tx_lockout == null ? null : (d.tx_lockout ? 'LOCKED' : 'OFF (live)')),
+		pillOk(_('RX / TX switch'), (d.rx_enable == null || d.tx_enable == null) ? null : !(d.rx_enable && d.tx_enable), (d.rx_enable == null || d.tx_enable == null) ? null : ((d.rx_enable ? 'ON' : 'off') + ' / ' + (d.tx_enable ? 'ON' : 'off'))),
+		pillOk(_('OMCI line enable'), om.line_enabled == null ? null : !om.line_enabled, om.line_enabled == null ? null : (om.line_enabled ? 'ENABLED' : 'DISABLED')),
+		pillOk(_('Optic FSM'), d.optic_state == null ? null : d.optic_state !== 9, d.optic_state == null ? null : ((OPTIC_STATES[d.optic_state] || d.optic_state) + ' (mode ' + (d.mode != null ? d.mode : '-') + ')'))
+	];
+	if (sddm) {
+		alarmChips.push(pillOk(_('DDM alarm'), sddm.alarm_flags !== '0x0000', sddm.alarm_flags));
+		alarmChips.push(pillOk(_('DDM warning'), sddm.warning_flags !== '0x0000', sddm.warning_flags));
+	}
+	thermTiles.push(optTiles[8]);
+	var sensKids = [
+		E('div', { 'class': 'gpon-sens-h' }, [_('Signal & laser drive')]),
+		E('div', { 'class': 'gpon-mt-grid' }, optTiles.slice(0, 4)),
+		E('div', { 'class': 'gpon-sens-h' }, [_('Laser characteristics & receiver')]),
+		E('div', { 'class': 'gpon-mt-grid' }, optTiles.slice(4, 8)),
+		E('div', { 'class': 'gpon-sens-h' }, [_('Temperature, supply & video')]),
+		E('div', { 'class': 'gpon-mt-grid' }, thermTiles),
+		E('div', { 'class': 'gpon-sens-h' }, [_('Safety & alarms (green = OK)')]),
+		E('div', { 'class': 'gpon-chips' }, alarmChips)
+	];
+	if (servoTiles.length) {
+		sensKids.push(E('div', { 'class': 'gpon-sens-h' }, [_('BOSA dual-loop servo')]));
+		sensKids.push(E('div', { 'class': 'gpon-mt-grid' }, servoTiles));
+	}
+	if (a0 && a0.vendor_name)
+		sensKids.push(E('div', { 'class': 'gpon-mt-sub', 'style': 'margin-top:6px;' }, ['SFP A0h: ' + a0.vendor_name + ' / ' + (a0.vendor_partno || '-') + ' rev ' + (a0.vendor_rev || '-') + ' | SN ' + (a0.serial_no || '-') + ' | OUI ' + (a0.vendor_oui || '-') + ' | ' + (a0.datecode || '-')]));
+	nodes.push(E('div', { 'class': 'gpon-sens', 'id': 'sec-sensors' }, [E('div', { 'class': 'gpon-sens-title' }, [_('Sensors')])].concat(sensKids)));
+
 	var swdlActive = (om.swdl_policy === 'stage_ack' && om.swdl_remote);
 	nodes.push(E('div', { 'class': 'gpon-ov-bar' }, [
 		E('div', { 'class': 'gpon-ov-bar-left' }, [
-			badge(overallLabel, overallKind),
-			badge(si.release || 'OpenWrt 25.12.6', 'info'),
 			E('span', { 'style': 'font-size:12px;font-weight:600;' }, [
-				String((d.pe_fw_version ? 'PE v' + d.pe_fw_version : 'PE unknown') +
-				       ' | ' + (om.mib_profile || '-') +
+				String('OMCI ' + (om.mib_profile || '-') +
 				       ' | SWDL ' + (om.swdl_policy || 'reject') +
 				       (om.swdl_remote ? ('->' + om.swdl_remote) : '') +
 				       ' | Poll #' + _pollSeq)
-			]),
-			badge(viewportLabel(), 'muted')
+			])
 		]),
 		E('div', { 'class': 'gpon-ov-bar-right' }, [
-			E('span', { 'style': 'font-size:12px;opacity:0.8;' }, [
-				String(_('Loss: ') + lossBase + ' (+' + lossPoll + ') | BIP: +' + bipPoll)
-			]),
 			resetBtn,
 			pauseBtn
 		])
@@ -709,7 +974,7 @@ function buildView(d, sysInfo, board, prev, base, rates, callbacks) {
 			hostRow(_('DHCP Leases'), [E('span', {}, [String(dhcpSummary)])], dhcpIgn ? 'info' : 'safe', dhcpIgn ? ('OFF (' + leaseCnt + ')') : (leaseCnt + ' ACTIVE'), dhcpSummary)
 		])
 	]);
-	nodes.push(E('div', { 'class': 'gpon-host-grid' }, [hostLeft, hostRight]));
+	void [hostLeft, hostRight];
 
 	/* 8 Crucial Priority KPI Cards Above the Fold */
 	var rxDbm = dbmNum(d.rx_mw);
@@ -733,7 +998,7 @@ function buildView(d, sysInfo, board, prev, base, rates, callbacks) {
 	var memUsedKb = sys && sys.mem_total_kb ? (sys.mem_total_kb - (sys.mem_avail_kb || sys.mem_free_kb || 0)) : null;
 	var kpiMemPct = (sys && sys.mem_total_kb && memUsedKb != null) ? Math.round((memUsedKb * 100) / sys.mem_total_kb) : memPct;
 
-	nodes.push(E('div', { 'class': 'gpon-kpi-grid' }, [
+	void (E('div', { 'class': 'gpon-kpi-grid' }, [
 		kpiCard(_('1. Link Status (PON & OLT)'),
 			(d.ploam || 'O?') + ' - ' + (PLOAM[d.ploam] || _('Unknown')),
 			ploamKind(d.ploam), d.ploam || '-', 'O5 (registered)',
@@ -785,36 +1050,17 @@ function buildView(d, sysInfo, board, prev, base, rates, callbacks) {
 
 	var topRows = [
 		specRow(_('SGMII Host Interface (lct0 / UNI ' + (lan ? lan.port : 3) + ')'),
-			(lan ? (lan.mode + ' | ' + lan.link + ' ' + lan.duplex) : (d.sgmii_carrier ? 'Up' : 'Down')) + (d.lct0_mac ? ' | MAC ' + d.lct0_mac : '') + (d.lct0_ip ? ' | IP ' + d.lct0_ip : ''),
+			(lan ? (lan.mode + ' | ' + lan.link + ' ' + lan.duplex) : (d.sgmii_carrier ? 'Up' : 'Down')) + (d.lct0_mac ? ' | MAC ' + d.lct0_mac : ''),
 			sgUp ? 'safe' : 'crit', sgUp ? '2500M UP' : 'DOWN', '2500M Full (HSGMII)', '2.5G Ethernet SerDes interface linking SFP module to host/VyOS.'),
 		specRow(_('UNI Ingress / Egress Traffic'),
 			lan && lan.rx_frames != null ? ('US rx: ' + lan.rx_frames + ' frames (' + fmtBytes(lan.rx_bytes) + ')' + (rates.valid && rates.lan_rx_bps != null ? ' [' + fmtRateBps(rates.lan_rx_bps) + ']' : '') + ' | DS tx: ' + lan.tx_frames + ' frames (' + fmtBytes(lan.tx_bytes) + ')' + (rates.valid && rates.lan_tx_bps != null ? ' [' + fmtRateBps(rates.lan_tx_bps) + ']' : '')) : null,
 			'info', rates.valid ? 'LIVE' : 'COUNTERS', 'Non-zero traffic under load', 'UNI port 3 upstream ingress and downstream egress Ethernet byte/frame counters.'),
 		specRow(_('CPU Mgmt Netdev (lct0)'),
-			d.lct0 ? ('State: ' + d.lct0.operstate + ' | IP: ' + (d.lct0_ip || '-') + ' | RX: ' + d.lct0.rx_packets + ' (' + fmtBytes(d.lct0.rx_bytes) + ', err ' + d.lct0.rx_errors + ') | TX: ' + d.lct0.tx_packets + ' (' + fmtBytes(d.lct0.tx_bytes) + ', err ' + d.lct0.tx_errors + ')') : null,
+			d.lct0 ? ('State: ' + d.lct0.operstate + ' | RX: ' + d.lct0.rx_packets + ' (' + fmtBytes(d.lct0.rx_bytes) + ', err ' + d.lct0.rx_errors + ') | TX: ' + d.lct0.tx_packets + ' (' + fmtBytes(d.lct0.tx_bytes) + ', err ' + d.lct0.tx_errors + ')') : null,
 			(d.lct0 && d.lct0.operstate === 'up' && d.lct0.rx_errors === 0 && d.lct0.tx_errors === 0) ? 'safe' : 'warn', d.lct0 ? d.lct0.operstate.toUpperCase() : '-', 'up, errors=0', 'Linux control-plane interface (lct0) for SSH/LuCI management.'),
-		specRow(_('OpenWrt Software & Board Hardware'),
-			(si.model || 'Nokia G-010S-P') + ' | ' + (si.release || 'OpenWrt 25.12.6') + (si.target ? (' (' + si.target + ')') : '') + (si.kernel ? (' | Linux ' + si.kernel) : ''),
-			'info', si.target || 'falcon', 'OpenWrt 25.12.6 / Linux 6.12', 'Loaded OpenWrt userspace release, kernel version, and Falcon SoC target metadata.'),
-		specRow(_('ONT Uptime, CPU Load & RAM'),
-			sys ? ('Up ' + fmtDuration(sys.uptime_s) + ' | Load: ' + sys.load1.toFixed(2) + '/' + sys.load5.toFixed(2) + '/' + sys.load15.toFixed(2) + ' | RAM: ' + (memUsedKb / 1024).toFixed(1) + '/' + (sys.mem_total_kb / 1024).toFixed(1) + ' MiB (' + memPct + '%)') : null,
-			(sys && sys.load1 < 2.0 && memPct < 85) ? 'safe' : 'warn', 'HEALTHY', 'Load < 2.0, RAM < 85%', 'MIPS32 24Kc host CPU & memory utilization on the SFP module.'),
-		specRow(_('PLOAM Registration State'), (d.ploam || '-') + ' — ' + (PLOAM[d.ploam] || ''),
-			ploamKind(d.ploam), d.ploam || '-', 'O5', 'ITU-T G.984.3 ONU activation FSM. Must remain steady at O5 without reranging.'),
 		specRow(_('ONU-ID, OLT & PON-ID'),
 			'ONU-ID: ' + (d.onu_id != null ? d.onu_id : '-') + ' | OLT: ' + (om.olt_vendor || '-') + ' | ODN Class: ' + (g ? g.odn_class : '-') + ' | PON-ID: ' + (g ? g.pon_id : '-') + (g && g.last_change_s != null ? (' | O5 Age: ' + fmtDuration(g.last_change_s)) : ''),
 			d.onu_id != null ? 'safe' : 'muted', om.olt_vendor || '-', 'Assigned ID (0–253)', 'Assigned TC-ID / ONU-ID, OLT vendor, and ODN link class reported in PLOAM/GTC.'),
-		specRow(_('Hardware TX Lockout & Line Enable'),
-			d.tx_lockout == null ? null : ('HW tx_lockout: ' + (d.tx_lockout ? 'LOCKED (ENPD=0)' : 'UNLOCKED (Live TX OK)') + ' | OMCI line_enabled: ' + yn(om.line_enabled)),
-			d.tx_lockout ? 'crit' : (om.line_enabled ? 'safe' : 'warn'), d.tx_lockout ? 'LOCKED' : 'LIVE TX', 'tx_lockout=OFF, line=true', 'FCSI hardware predriver TX lockout switch and OMCI PLOAM activation permission.'),
-		specRow(_('Laser & Receiver Switches'),
-			d.rx_enable == null ? null : ('RX: ' + yn(d.rx_enable, 'Enabled', 'Disabled') + ' | TX: ' + yn(d.tx_enable, 'Enabled', 'Disabled')),
-			(d.rx_enable && d.tx_enable) ? 'safe' : 'warn', (d.rx_enable && d.tx_enable) ? 'BOTH ON' : 'CHECK', 'RX=On, TX=On in O5', 'Optical SerDes RX/TX datapath switches in BOSA/GOI hardware.'),
-		specRow(_('CDR PLL / LOS / LOL Alarms'),
-			d.pll_lock_status == null ? null : ('PLL: ' + yn(d.pll_lock_status, 'Locked', 'Unlocked') + ' | LOS: ' + yn(d.loss_of_signal, 'ALARM', 'Clear') + ' | LOL: ' + yn(d.loss_of_lock, 'ALARM', 'Clear')),
-			(d.pll_lock_status && !d.loss_of_signal && !d.loss_of_lock) ? 'safe' : 'crit',
-			(d.pll_lock_status && !d.loss_of_signal && !d.loss_of_lock) ? 'LOCKED' : 'ALARM',
-			'PLL=Locked, LOS=Clear, LOL=Clear', 'Hardware CDR phase-lock and loss-of-signal/lock live BOSA register state.'),
 		specRow(_('OMCI Control Plane & Profile'),
 			(om.omcid || '-') + ' | Profile: ' + (om.mib_profile || '-') + ' | Upload: ' + yn(om.upload_done, 'Complete', 'Pending') + ' | MEs: ' + (om.me_count != null ? om.me_count : '-') + ' | Reranges: ' + (om.reranges != null ? om.reranges : 0),
 			(om.omcid === 'running' && om.upload_done) ? 'safe' : 'warn', om.mib_profile || '-', 'running, veip, Upload Complete, Reranges=0', 'omcid-libre OMCI stack state, active UNI MIB profile, and OLT MIB upload completion.'),
@@ -929,7 +1175,7 @@ function buildView(d, sysInfo, board, prev, base, rates, callbacks) {
 			a0 ? (a0.vendor_name + ' / ' + a0.vendor_partno + ' rev ' + (a0.vendor_rev || '-') + ' | SN: ' + (a0.serial_no || '-') + ' | OUI: ' + a0.vendor_oui + ' | DC: ' + (a0.datecode || '-')) : null,
 			a0 && a0.vendor_name ? 'safe' : 'warn', a0 ? a0.vendor_name : '-', 'ALCL / G-010S-P', 'SFF-8472 page 0x50 identity advertised to the SFP host cage.')
 	];
-	secGridChildren.push(section('sec3', 'sec-sensors', _('3. Sensors: Optics, BOSA Dual-Loop, Thermals & SFP DDM'),
+	void (section('sec3', 'sec-sensors', _('3. Sensors: Optics, BOSA Dual-Loop, Thermals & SFP DDM'),
 		_('Verifies laser optical budget, closed-loop BOSA current calibration, APD boost voltage, hardware overcurrent/rogue alarms, and host-visible SFF-8472 DDM.'), optRows, false));
 
 	/* Section 4: Falcon Microcode, Hardware Tables & Driver Internals */
