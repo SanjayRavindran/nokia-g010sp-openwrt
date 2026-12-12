@@ -1,0 +1,19 @@
+#!/bin/sh /etc/rc.common
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# Tells U-Boot that this boot reached a healthy userland. U-Boot (v2026.10 4-part,
+# CONFIG_BOOTCOUNT_ENV) counts every start in "bootcount" while "upgrade_available"=1
+# and drops to the TFTP rescue (altbootcmd) when bootcount > bootlimit (3).
+# This job arms the guard on the first healthy boot and clears the counter on every
+# healthy boot. Healthy = userland up for 45 s with lct0 and ubus present. It does not
+# depend on the PON link, so a fibre cut or OLT outage never triggers a rescue.
+
+START=99
+USE_PROCD=1
+
+start_service() {
+	procd_open_instance
+	procd_set_param command /usr/libexec/gpon-bootguard
+	procd_set_param respawn 0 0 0
+	procd_close_instance
+}
