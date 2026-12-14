@@ -19,7 +19,7 @@ const ID_FIELDS = [
 let _memo = {};
 function memo(key, fn, ttl) {
 	let n = time(), e = _memo[key];
-	if (e && n - e.t < (ttl ?? 30)) return e.v;
+	if (e && n >= e.t && (n - e.t) < (ttl ?? 30)) return e.v;
 	let v = fn();
 	_memo[key] = { t: n, v: v };
 	return v;

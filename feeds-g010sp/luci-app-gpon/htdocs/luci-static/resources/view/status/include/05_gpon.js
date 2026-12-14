@@ -22,6 +22,8 @@ var BP_TYPES = {
 };
 
 var _prev = null;
+var _prevPoll = null;
+var _openInfo = {};
 var _base = null;
 var _latest = null;
 var _sysInfo = {};
@@ -231,9 +233,13 @@ function fmtDuration(s) {
 	return parts.join(' ');
 }
 
-function infoBox(text) {
+function infoClass(key) {
+	return 'gpon-row-info' + (key && _openInfo[key] ? ' open' : '');
+}
+
+function infoBox(text, key) {
 	return E('div', {
-		'class': 'gpon-row-info',
+		'class': infoClass(key),
 		'style': 'margin:4px 0 8px 0;padding:6px 10px;border-left:3px solid #0275d8;' +
 			'background:rgba(2,117,216,0.06);font-size:12px;line-height:1.45;border-radius:0 4px 4px 0;'
 	}, [String(text)]);
@@ -244,11 +250,12 @@ var STATUS_COL = { safe: '#2e9e4f', ok: '#2e9e4f', warn: '#e0a100', crit: '#d945
 function colorNums(text, kind) {
 	var col = (kind === 'muted') ? null : KIND_ACC[kind];
 	if (!col) return [String(text)];
-	var re = /(?<![\w:.\-])-?\d+(?:\.\d+)?(?![\w:])/g;
+	var re = /(^|[^\w:.\-])(-?\d+(?:\.\d+)?)(?![\w:]|\.\d)/g;
 	var str = String(text), out = [], last = 0, m;
 	while ((m = re.exec(str)) !== null) {
 		if (m.index > last) out.push(str.substring(last, m.index));
-		out.push(E('span', { 'style': 'color:' + col + ';font-weight:700;' }, [m[0]]));
+		if (m[1]) out.push(m[1]);
+		out.push(E('span', { 'style': 'color:' + col + ';font-weight:700;' }, [m[2]]));
 		last = m.index + m[0].length;
 	}
 	if (last < str.length) out.push(str.substring(last));
@@ -277,13 +284,16 @@ function tonal(text, kind) {
 	return E('span', { 'class': 'gpon-tchip', 'style': 'color:' + c + ';background:' + c + '22;border:1px solid ' + c + '66;' }, [String(text)]);
 }
 
-function infoIcon(infoEl) {
+function infoIcon(infoEl, key) {
 	var ic = E('span', { 'class': 'gpon-i', 'role': 'button', 'tabindex': '0', 'title': _('Info') }, ['i']);
 	if (typeof ic.addEventListener === 'function') {
 		ic.addEventListener('click', function(ev) {
 			if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
 			if (ev && typeof ev.preventDefault === 'function') ev.preventDefault();
-			infoEl.classList.toggle('open');
+			if (infoEl && infoEl.classList && typeof infoEl.classList.toggle === 'function') {
+				infoEl.classList.toggle('open');
+				if (key) _openInfo[key] = infoEl.classList.contains('open');
+			}
 		});
 	}
 	return ic;
@@ -302,7 +312,8 @@ function specRow(metric, value, statusKind, statusLabel, safeRange, desc) {
 		isDomNode(value) ? '' : value,
 		statusLabel, safeRange, desc
 	]);
-	var info = E('div', { 'class': 'gpon-row-info' }, [
+	var iKey = 'row:' + metric;
+	var info = E('div', { 'class': infoClass(iKey) }, [
 		E('div', {}, [E('b', {}, [_('Safe range: ')]), String(safeRange || '-')]),
 		E('div', {}, [String(desc || '')])
 	]);
@@ -314,7 +325,7 @@ function specRow(metric, value, statusKind, statusLabel, safeRange, desc) {
 	}, [
 		E('div', { 'class': 'gpon-row-h' }, [
 			E('span', { 'class': 'gpon-row-name' }, [String(metric)]),
-			E('span', { 'class': 'gpon-row-tools' }, [statusLabel ? tonal(statusLabel, statusKind) : E('span', {}, ['']), infoIcon(info)])
+			E('span', { 'class': 'gpon-row-tools' }, [statusLabel ? tonal(statusLabel, statusKind) : E('span', {}, ['']), infoIcon(info, iKey)])
 		]),
 		valCell,
 		info
@@ -343,9 +354,10 @@ function makeDetailsSection(secId, anchorId, title, infoText, bodyNodes, wide) {
 		'data-sec-id': secId
 	};
 	if (isOpen) attrs.open = 'open';
-	var infoEl = infoBox(infoText);
+	var sKey = 'sec:' + secId;
+	var infoEl = infoBox(infoText, sKey);
 	var el = E('details', attrs, [
-		E('summary', {}, [String(title), ' ', infoIcon(infoEl)]),
+		E('summary', {}, [String(title), ' ', infoIcon(infoEl, sKey)]),
 		infoEl
 	].concat(bodyNodes));
 	if (typeof el.addEventListener === 'function') {
@@ -474,7 +486,8 @@ function errRow(name, fn, cur, prev, base, warnDelta, critDelta, safeStr, desc) 
 		cv: cv,
 		kind: kind,
 		tr: (function() {
-			var info = E('div', { 'class': 'gpon-row-info' }, [
+			var eKey = 'err:' + name;
+			var info = E('div', { 'class': infoClass(eKey) }, [
 				E('div', {}, [E('b', {}, [_('Safe range: ')]), String(safeStr)]),
 				E('div', {}, [String(desc)])
 			]);
@@ -482,7 +495,7 @@ function errRow(name, fn, cur, prev, base, warnDelta, critDelta, safeStr, desc) 
 			return E('div', { 'class': rowFilterClass(searchBlob).replace(/^tr /, 'gpon-row gpon-erow '), 'data-filter': searchBlob, 'style': 'border-left-color:' + acc + ';' }, [
 				E('div', { 'class': 'gpon-row-h' }, [
 					E('span', { 'class': 'gpon-row-name' }, [String(name)]),
-					E('span', { 'class': 'gpon-row-tools' }, [tonal(st, kind), infoIcon(info)])
+					E('span', { 'class': 'gpon-row-tools' }, [tonal(st, kind), infoIcon(info, eKey)])
 				]),
 				E('div', { 'class': 'gpon-stats' }, [
 					statBox(_('Last poll'), numSpan(cv == null ? '-' : ('+' + dPoll), dPoll > 0 ? 'crit' : 'safe')),
@@ -657,13 +670,14 @@ function buildView(d, sysInfo, board, prev, base, rates, callbacks) {
 			E('span', {}, [String(text)])
 		]);
 	}
-	function infoLines(txt) {
-		return E('div', { 'class': 'gpon-row-info' }, String(txt || '').split(' | ').map(function(t) { return E('div', {}, [t]); }));
+	function infoLines(txt, key) {
+		return E('div', { 'class': infoClass(key) }, String(txt || '').split(' | ').map(function(t) { return E('div', {}, [t]); }));
 	}
 	function heroTile(label, num, unit, kind, barNode, detail, extraCls, faceNode) {
-		var info = infoLines(detail);
+		var hKey = 'hero:' + label;
+		var info = infoLines(detail, hKey);
 		return E('div', { 'class': 'gpon-hero-tile' + (extraCls ? ' ' + extraCls : '') }, [
-			E('div', { 'class': 'gpon-hero-lbl' }, [E('span', {}, [String(label)]), infoIcon(info)]),
+			E('div', { 'class': 'gpon-hero-lbl' }, [E('span', {}, [String(label)]), infoIcon(info, hKey)]),
 			E('div', { 'class': 'gpon-hero-big' }, [
 				E('span', { 'class': 'gpon-hero-num', 'style': 'color:' + (HC[kind] || HC.muted) + ';' }, [String(num)]),
 				unit ? E('span', { 'class': 'gpon-hero-unit' }, [String(unit)]) : E('span', {}, [''])
@@ -709,9 +723,10 @@ function buildView(d, sysInfo, board, prev, base, rates, callbacks) {
 		segs.push(E('i', { 'class': 'gpon-seg', 'style': 'background:' + (si2 <= ploamN ? (ploamN === 5 ? HC.safe : HC.info) : 'rgba(128,128,128,0.25)') + ';' }, ['']));
 	var vlanChips = (Array.isArray(d.vlans) ? d.vlans : []).map(function(v, i) { return chip('VLAN ' + v, i === 0 ? 'info' : 'alt'); });
 	var addrUp = !!(d.lct0_ip && d.sgmii_carrier && d.lct0 && d.lct0.operstate === 'up');
-	var addrInfo = infoLines('MAC ' + (d.lct0_mac || '-') + (ho.lan_gw ? ' | Gateway ' + ho.lan_gw : '') + (ho.lan_dns ? ' | DNS ' + ho.lan_dns : '') + ' | T-CONT ' + (Array.isArray(d.tconts) && d.tconts.length ? d.tconts.map(function(t) { return t.alloc_id; }).join(',') : '-') + ' | GEMs ' + (Array.isArray(d.gems) ? d.gems.length : 0) + (d.lct0 ? ' | lct0 ' + d.lct0.operstate : ''));
+	var addrKey = 'hero:addr';
+	var addrInfo = infoLines('MAC ' + (d.lct0_mac || '-') + (ho.lan_gw ? ' | Gateway ' + ho.lan_gw : '') + (ho.lan_dns ? ' | DNS ' + ho.lan_dns : '') + ' | T-CONT ' + (Array.isArray(d.tconts) && d.tconts.length ? d.tconts.map(function(t) { return t.alloc_id; }).join(',') : '-') + ' | GEMs ' + (Array.isArray(d.gems) ? d.gems.length : 0) + (d.lct0 ? ' | lct0 ' + d.lct0.operstate : ''), addrKey);
 	var addrKids = [
-		E('div', { 'class': 'gpon-hero-lbl' }, [E('span', {}, [_('WAN / management address (lct0)')]), infoIcon(addrInfo)]),
+		E('div', { 'class': 'gpon-hero-lbl' }, [E('span', {}, [_('WAN / management address (lct0)')]), infoIcon(addrInfo, addrKey)]),
 		E('div', { 'class': 'gpon-addr-ip', 'style': 'color:' + (addrUp ? HC.safe : HC.crit) + ';' }, [d.lct0_ip || _('no address')]),
 		E('div', { 'class': 'gpon-addr-row' }, [chip(addrUp ? 'UP' : 'DOWN', addrUp ? 'safe' : 'crit')].concat(vlanChips)),
 		addrInfo
@@ -767,9 +782,11 @@ function buildView(d, sysInfo, board, prev, base, rates, callbacks) {
 	/* ===== SENSORS: every analog value as a status-coloured number + zone gauge ===== */
 	var GZ = HC;
 	function mt(label, valTxt, unit, kind, gaugeNode, rangeTxt, sub) {
-		var info = infoLines((rangeTxt ? rangeTxt : '') + (rangeTxt && sub ? ' | ' : '') + (sub ? sub : ''));
-		return E('div', { 'class': 'gpon-srow' }, [
-			E('div', { 'class': 'gpon-srow-lbl' }, [E('span', {}, [String(label)]), (rangeTxt || sub) ? infoIcon(info) : E('span', {}, [''])]),
+		var mKey = 'sens:' + label;
+		var info = infoLines((rangeTxt ? rangeTxt : '') + (rangeTxt && sub ? ' | ' : '') + (sub ? sub : ''), mKey);
+		var sBlob = rowTextBlob(['sensor', label, valTxt, unit, rangeTxt, sub]);
+		return E('div', { 'class': rowFilterClass(sBlob).replace(/^tr /, 'gpon-srow '), 'data-filter': sBlob }, [
+			E('div', { 'class': 'gpon-srow-lbl' }, [E('span', {}, [String(label)]), (rangeTxt || sub) ? infoIcon(info, mKey) : E('span', {}, [''])]),
 			E('div', { 'class': 'gpon-srow-val' }, [
 				E('span', { 'class': 'gpon-mt-num', 'style': 'color:' + (HC[kind] || HC.muted) + ';' }, [String(valTxt)]),
 				unit ? E('span', { 'class': 'gpon-mt-unit' }, [String(unit)]) : E('span', {}, [''])
@@ -1038,11 +1055,12 @@ function buildView(d, sysInfo, board, prev, base, rates, callbacks) {
 				if (cur == null || cur === 0) return 'safe';
 				return (pb && pb[key] != null && cur > pb[key]) ? 'warn' : 'muted';
 			}
-			var info = infoLines(fl + ' | Discard counters are cumulative since boot; amber only while still growing');
+			var bpKey = 'bp:' + bp.idx;
+			var info = infoLines(fl + ' | Discard counters are cumulative since boot; amber only while still growing', bpKey);
 			bpCards.push(E('div', { 'class': rowFilterClass(blob).replace(/^tr /, 'gpon-row '), 'data-filter': blob, 'style': 'border-left-color:' + KIND_ACC.info + ';' }, [
 				E('div', { 'class': 'gpon-row-h' }, [
 					E('span', { 'class': 'gpon-row-name' }, ['BP ' + bp.idx + ' \u00b7 ' + tp]),
-					E('span', { 'class': 'gpon-row-tools' }, [infoIcon(info)])
+					E('span', { 'class': 'gpon-row-tools' }, [infoIcon(info, bpKey)])
 				]),
 				E('div', { 'class': 'gpon-stats' }, [
 					statBox(_('In good'), numSpan(bp.ibp_good != null ? bp.ibp_good : '-', 'ds')),
@@ -1064,7 +1082,8 @@ function buildView(d, sysInfo, board, prev, base, rates, callbacks) {
 			var grt = rates.gems[ge.gpix] || {};
 			var blob = rowTextBlob(['gem', ge.gpix, ge.gem_id, ge.dir, ge.mc ? 'mc' : '', ge.omci ? 'omci' : '', ge.enc ? 'aes' : '']);
 			var dsr = ratePart(grt.rx_bps), usr = ratePart(grt.tx_bps);
-			var info = infoLines('GPIX ' + ge.gpix + ' | Direction ' + (ge.dir || '?') + ' | Frames DS ' + ge.rx_frames + ' / US ' + ge.tx_frames);
+			var gemKey = 'gem:' + ge.gpix;
+			var info = infoLines('GPIX ' + ge.gpix + ' | Direction ' + (ge.dir || '?') + ' | Frames DS ' + ge.rx_frames + ' / US ' + ge.tx_frames, gemKey);
 			var flagChips = [tonal(ge.dir || '?', 'info')];
 			if (ge.mc) flagChips.push(tonal('MC', 'alt'));
 			if (ge.omci) flagChips.push(tonal('OMCI', 'alt'));
@@ -1072,7 +1091,7 @@ function buildView(d, sysInfo, board, prev, base, rates, callbacks) {
 			gemCards.push(E('div', { 'class': rowFilterClass(blob).replace(/^tr /, 'gpon-row '), 'data-filter': blob, 'style': 'border-left-color:' + KIND_ACC.us + ';' }, [
 				E('div', { 'class': 'gpon-row-h' }, [
 					E('span', { 'class': 'gpon-row-name' }, ['GEM ' + (ge.gem_id != null ? ge.gem_id : '-')]),
-					E('span', { 'class': 'gpon-row-tools' }, flagChips.concat([infoIcon(info)]))
+					E('span', { 'class': 'gpon-row-tools' }, flagChips.concat([infoIcon(info, gemKey)]))
 				]),
 				E('div', { 'class': 'gpon-stats' }, [
 					statBox('\u25bc ' + _('Speed'), numSpan(grt.rx_bps != null ? dsr[0] + ' ' + dsr[1] : '-', 'ds')),
@@ -1121,7 +1140,7 @@ return baseclass.extend({
 		]);
 	},
 	render: function(res) {
-		if (tabHidden() && _lastBox) return _lastBox;
+		if (tabHidden() && _lastBox) return null;
 		_pollSeq++;
 		var d, sysInfo = {}, board = {};
 		if (Array.isArray(res)) {
@@ -1138,6 +1157,7 @@ return baseclass.extend({
 			_sysInfo = sysInfo;
 			if (!_base && (d.onu_dev || d.gtc || d.lan))
 				_base = d;
+			_prevPoll = _prev;
 			_frozenRates = computeRates(_prev, d);
 			_frozenData = d;
 			_frozenSysInfo = sysInfo;
@@ -1148,7 +1168,7 @@ return baseclass.extend({
 			var curD = _paused ? _frozenData : _latest;
 			var curS = _paused ? (_frozenSysInfo || {}) : _sysInfo;
 			var curR = _frozenRates || { valid: false, gems: {} };
-			var tree = buildView(curD, curS, _boardCache || board, _prev, _base, curR, {
+			var tree = buildView(curD, curS, _boardCache || board, _prevPoll, _base, curR, {
 				onResetBaseline: function() {
 					_base = curD;
 					draw();
@@ -1164,7 +1184,7 @@ return baseclass.extend({
 				setTimeout(syncStockBlocks, 80);
 		} else {
 			/* Test stub fallback where DOM nodes expose .kids instead of appendChild */
-			box.kids = [buildView(_frozenData, _frozenSysInfo, _boardCache || board, _prev, _base, _frozenRates, {})];
+			box.kids = [buildView(_frozenData, _frozenSysInfo, _boardCache || board, _prevPoll, _base, _frozenRates, {})];
 		}
 		_lastBox = box;
 		return box;

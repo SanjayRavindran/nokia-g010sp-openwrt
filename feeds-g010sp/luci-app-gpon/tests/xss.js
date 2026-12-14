@@ -108,3 +108,32 @@ check('diagnostics', load('diagnostics'), { omcid: { k: EVIL }, optic_status: EV
 	v.render(null);
 	console.log('05_gpon dom-node & empty/null ok (' + out.length + ' / ' + outArr.length + ' text nodes)');
 })();
+
+// Regression guards for 05_gpon.js: (1) _prevPoll delta across consecutive renders, (2) no ES2018 lookbehind, (3) sensor search filters
+(function checkOverviewRegressions() {
+	var src = fs.readFileSync(dir + '/../status/include/05_gpon.js', 'utf8');
+	if (/\(\?</.test(src))
+		throw new Error('05_gpon.js contains ES2018 lookbehind regex');
+	if (src.indexOf('gpon-srow') < 0 || !/gpon-srow.*data-filter/.test(src))
+		throw new Error('05_gpon.js sensor rows missing data-filter attribute');
+	var baseclass = { extend: function(o) { return o; } };
+	function DomE(tag, a, b) {
+		var attrs = a, kids = b;
+		if (Array.isArray(a) || typeof a === 'string' || (a && a.nodeType === 1 && b === undefined)) { attrs = {}; kids = a; }
+		if (kids === undefined) kids = [];
+		if (!Array.isArray(kids)) kids = [kids];
+		return { nodeType: 1, tagName: String(tag).toUpperCase(), attrs: attrs, kids: kids.slice(),
+			addEventListener: function() {}, toString: function() { return '[object HTMLSpanElement]'; } };
+	}
+	var fn = new Function('E', '_', 'L', 'document', 'window', 'confirm', 'rpc', 'baseclass', src);
+	var v = fn(DomE, function(s) { return { format: function() { return s; }, toString: function() { return s; }, valueOf: function() { return s; } }; },
+		{ resolveDefault: function(p) { return p; } }, {}, {}, null,
+		{ declare: function() { return function() { return Promise.resolve({}); }; } }, baseclass);
+	v.render({ timestamp_ms: 1000, onu_dev: true, optic_dev: true, ploam: 'O5', gtc: { bip_errors: 10 } });
+	var t2 = v.render({ timestamp_ms: 6000, onu_dev: true, optic_dev: true, ploam: 'O5', gtc: { bip_errors: 15 } });
+	var out2 = [];
+	walk(t2, out2);
+	if (out2.indexOf('+5') < 0)
+		throw new Error('05_gpon.js _prevPoll regression: expected +5 delta on second poll, got none');
+	console.log('05_gpon regression guards ok (+5 delta, no lookbehind, sensor filter)');
+})();
