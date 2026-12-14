@@ -28,3 +28,12 @@
 - **Fault Monitor (`gpon-monit`):** Polls BOSA overload/TX fault, die/laser temp, VAPD voltage, SGMII carrier, GPE capability, PLOAM, and `omcid-libre` liveness -> `/var/run/gpon-monit/status.json` (`auto_reboot '0'` safe default).
 - **ONU / GPE CLI (`gpon-onu-tools`):** `/usr/sbin/onu`, `/usr/sbin/gtop`, `/usr/sbin/gexdump`, `/usr/sbin/gpon-sync`.
 - **LuCI (`luci-app-gpon`):** `ubus call luci.gpon {status,identity,sfp,pon,diagnostics}`.
+
+
+## 4. Boot Guard & LAN Ingress Diagnostics
+- **3-Strike U-Boot Boot Guard (`gpon-bootguard`):** One-shot `S99` service (`[ -d /rom ]` guard so TFTP initramfs never arms it) that waits `45 s` for `lct0` + `ubus`, aborts on `fw_printenv` `Bad CRC`, and atomically clears `bootcount=0`, `bootlimit=3`, `upgrade_available=1` via `fw_setenv -s -` independently of PON/OLT link state.
+- **GPE Dispatcher / LAN Ingress Check (if `lct0` `RX == 0` while `ICTRLL` increments):**
+  ```sh
+  onu onurg 32 0xbd600508   # DISP.TSTAT0 must be non-zero (0xfff / 0x80fff), never 0x0
+  onu gpeiqsg 3             # IQM UNI 3 queue must drain (qf=0 qocc=0 pocc=0)
+  ```

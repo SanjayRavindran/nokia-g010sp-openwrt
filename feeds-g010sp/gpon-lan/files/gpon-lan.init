@@ -23,6 +23,14 @@ run_setup() {
 	config_get wait main wait 120
 
 	rm -f /var/run/gpon-lan/ready
+	local w=0
+	while [ "$w" -lt "$wait" ]; do
+		if grep -Eq '00 00 0[01] a8' /proc/driver/onu/gpe_redir 2>/dev/null; then
+			break
+		fi
+		w=$((w + 1))
+		sleep 1
+	done
 	while [ "$tries" -lt 3 ]; do
 		out=$(/usr/sbin/gpon-lan setup --uni "$uni" --netdev "$netdev" \
 			--max-frame "$max_frame" --speed "$speed" --wait "$wait" 2>&1)

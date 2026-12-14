@@ -21,11 +21,11 @@ Run via `scripts/run-host-tests.sh` (or per-package `make test`) compiled with `
 
 ## 2. Target Image Build & Flash Partition Verification
 
-- **Build Target:** `OpenWrt 25.12.6 r33311-981c978eff`, `lantiq/falcon` (`nokia,g-010s-p`), `Linux 6.12.112` (`musl`, `PPS` + `PTP` + `SyncE`, `124` packages)
+- **Build Target:** `OpenWrt 25.12.6 r33311-981c978eff`, `lantiq/falcon` (`nokia,g-010s-p`), `Linux 6.12.112` (`musl`, `PPS` + `PTP` + `SyncE`, `125` packages (including `gpon-bootguard`))
 - **Output Artifact:** `openwrt-lantiq-falcon-nokia_g-010s-p-squashfs-sysupgrade.bin`
 - **Verified Image Size & SHA-256:** `6,029,581` bytes (`5.8 MiB`, clean userspace without `dnsmasq`/`odhcpd`/`ppp` while keeping `CONFIG_IPV6=y` + `firewall4`), SHA-256 `a5f991b051144e633cbf706fdce2a08a73085ddad5b468e1db79c0c78a0c76e6`, well below the `15.50 MiB` (`mtd2: firmware`) ceiling, leaving immutable `128 KiB` `mtd3: factory` (`/dev/mtd6ro`) untouched.
 - **Upgrade Verification:** `sysupgrade -T /tmp/fw.bin` exited `0`; upgraded via `sysupgrade /tmp/fw.bin` (without `-n`) preserving UCI configuration (`tx_lockout`, `2500M` HSGMII, `veip`, `swdl_remote`, NTP).
-- **Live Boot Sequencing & Error-Free Sync:** `gpon-lan` (`S61`, `100 ms` `wait_gpe()`) brings up `2500M` HSGMII and `LOCALMAC` before `omcid-libre --wait-lan` enables PON ranging; post-boot GTC error counters settled at `bip_errors=0`, `hec_corr=0`, `hec_uncorr=0`, `rx_gem_dropped=0` across `30/30` consecutive 1 s polls (`loss_of_lock=false` on `30/30` polls via `optic_ll_rx_bosa_lol_get()` DSM check). Live RAM ~`13 MiB` used, listening only on `uhttpd` (`:80`), `dropbear` (`:22`), and `omcid-libre`.
+- **Live Boot Sequencing & Error-Free Sync:** `gpon-lan` (`S61`, waiting on `gpe_redir` + `ctrl->init`) brings up `2500M` HSGMII and `LOCALMAC` before `omcid-libre --wait-lan` enables PON ranging; post-boot GTC error counters settled at `bip_errors=0`, `hec_corr=0`, `hec_uncorr=0`, `rx_gem_dropped=0` across `30/30` consecutive 1 s polls (`loss_of_lock=false` on `30/30` polls via `optic_ll_rx_bosa_lol_get()` DSM check). Live RAM ~`13 MiB` used, listening only on `uhttpd` (`:80`), `dropbear` (`:22`), and `omcid-libre`.
 
 ---
 
@@ -55,3 +55,15 @@ Verified live against a production carrier GPON (`HWTC` OLT) behind an upstream 
 - **Host Link & Routing (`2.5G` Converter):** `2500M` Full Duplex HSGMII (`<0.5 ms` RTT to ONT mgmt IP), PPPoE IPv4 (`~15.4 ms`, `0%` loss), IPv6 PD `/64` (`~16.6 ms`, `0%` loss), VoIP VLAN Gateway (`~2.8 ms`, `0%` loss), IMS Proxy (`~5.4 ms`, `0%` loss).
 - **LuCI `Status -> Overview` (`05_gpon.js` + `luci.gpon`):** Served locally with `HTTP/1.1 200 OK` and **`0` external `http://`/`https://` asset URLs**; displays a compact 6-row Host Overview grid (`System`, `Memory`, `Storage`, `Port Status`, `Network`, `DHCP Leases` via `host_overview` + `system.info`/`system.board`, suppressing redundant stock panels/polls with a `Stock Blocks` toggle), separated loss vs BIP/HEC KPI math, cleaned `UNI Frame Size Histogram (US / DS)`, `"model": "Nokia G-010S-P GPON SFP ONT"`, and responsive Ultrawide/Desktop/Tablet/Mobile viewports.
 - **Off-Device ISP Push Capture (`--swdl-remote`):** Verified `147` live OLT OMCI mutation events + normalized provisioning diff snapshots captured over UDP/SSH, plus a `4 KiB` end-to-end synthetic `ME 7` TCP SWDL transfer from the live stick verifying exact ITU-T I.363.5 AAL5 CRC-32 (`crc_ok=true`), SHA-256 + string extraction, `Activate`/`Commit` lifecycle logging, **`0` bytes** written to `/tmp/omcid-swdl`, and SPI NOR flash untouched.
+
+
+---
+
+## 4. Recent Enhancements & Multi-Unit Verification (`125` Packages)
+
+- **`gpon-bootguard` & U-Boot 4-Partition Rescue Hardware Verification:**
+  - Verified host dry-run simulation across 4 cases (healthy flash boot atomic clear, initramfs `/rom`-absent skip, `Bad CRC` abort, timeout exit) and validated live across repeated cold resets on a second Nokia G-010S-P unit paired with mainline `U-Boot v2026.10` (`nokia_g010sp_4part_defconfig`, `bootlimit=3` -> `bootcount=0`, `upgrade_available=1`, single `gpon-bootguard` log line with no `procd` respawn loop).
+- **Material `Status -> Overview` (`05_gpon.js` + `luci.gpon`) Refinement:**
+  - Upgraded to Material-style compact cards, live download/upload rate + data in/out tiles (`_prevPoll` delta guard), status-coloured metrics, red error counters, persisted `i`-icon popovers, collapsed static device info section, `gpon-srow` sensor search filter (`data-filter`), hidden-tab poll idle (`tabHidden()`), and `luci.gpon` TTL memoization (`n >= e.t` monotonic guard). Verified with `luci-app-gpon/tests/run.sh` (`ALL LUCI TESTS OK`), `node --check`, and `ucode -c`.
+- **GPE Dispatcher / `gpon-lan` Boot-Race Fix (`ctrl->init` + `gpe_redir` wait):**
+  - Prevented `gpon-lan` (`START=61`) from entering PE `SCE_MODE_PACKET` before `omcid-libre` (`START=62`) completes `FIO_GPE_LOW_LEVEL_MODULES_ENABLE` (`DISPATCHER` activation). Confirmed `DISP.TSTAT0` (`0xbd600508`) = `0xfff`, `IQM` UNI 3 queue draining (`qf=0 qocc=0 pocc=0`), and `0%` packet loss over `1000M` SGMII as well as `2500M` HSGMII.

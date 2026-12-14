@@ -1191,7 +1191,9 @@ STATIC int sgmii_port_enable(struct onu_control *ctrl,
 		ctrl->lan_port_en_status[idx] = true;
 		onu_spin_lock_release(&ctrl->lan_lock[idx], flags);
 
-		if (!sgmii_lan_started && ctrl->gpe_init) {
+		/* ctrl->init is set at the end of gpe_low_level_modules_enable() after
+		 * sce_dispatcher_enable(true), so PE packet mode is never entered while DISP.CTRL == 0. */
+		if (!sgmii_lan_started && ctrl->init) {
 			/* LAN side of what FIO_ONU_LINE_ENABLE_SET starts once */
 			if (gpe_sce_process_mode_set(ctrl, SCE_MODE_PACKET))
 				ONU_DEBUG_ERR("SGMII: PE packet mode failed");
